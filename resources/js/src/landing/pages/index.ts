@@ -1,0 +1,10 @@
+export { default as LandingPage } from './LandingPage';
+export { default as BlogIndexPage } from './BlogIndexPage';
+export { default as BlogPostPage } from './BlogPostPage';
+export { default as TermsPage } from './TermsPage';
+export { default as PrivacyPage } from './PrivacyPage';
+export { default as ProductPolicyPage } from './ProductPolicyPage';
+export { default as SchoolPage } from './SchoolPage';
+export { default as SchoolPolicyPage } from './SchoolPolicyPage';
+export { default as NewsletterPage } from './NewsletterPage';
+export { default as NotFoundPage } from './NotFoundPage';

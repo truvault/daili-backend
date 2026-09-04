@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+@theme {
+  /* DAILI brand palette */
+  --color-purple-50: #EEEDFE;
+  --color-purple-100: #CECBF6;
+  --color-purple-200: #AFA9EC;
+  --color-purple-400: #7F77DD;
+  --color-purple-600: #534AB7;
+  --color-purple-800: #3C3489;
+  --color-purple-900: #26215C;
+
+  --color-teal-50: #E1F5EE;
+  --color-teal-100: #9FE1CB;
+  --color-teal-200: #5DCAA5;
+  --color-teal-400: #1D9E75;
+  --color-teal-600: #0F6E56;
+  --color-teal-800: #085041;
+  --color-teal-900: #04342C;
+
+  --color-coral-50: #FAECE7;
+  --color-coral-100: #F5C4B3;
+  --color-coral-200: #F0997B;
+  --color-coral-400: #D85A30;
+  --color-coral-600: #993C1D;
+  --color-coral-800: #712B13;
+
+  --color-amber-50: #FAEEDA;
+  --color-amber-100: #FAC775;
+  --color-amber-200: #EF9F27;
+  --color-amber-400: #BA7517;
+  --color-amber-600: #854F0B;
+
+  /* Fonts */
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Border radius */
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+
+  /* Animations */
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-slide-up: slide-up 0.3s ease-out;
+  --animate-pulse-slow: pulse 3s infinite;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-up {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/*
+  ── Semantic theme tokens ──────────────────────────────
+  Light theme is the DEFAULT. Dark overrides via .dark.
+*/
+:root {
+  /* Surfaces */
+  --surface-bg: #f5f6f8;
+  --surface-card: #ffffff;
+  --surface-elevated: #f1f2f5;
+  --surface-soft: #f7f7fa;
+  --surface-border: #e2e4ea;
+  --surface-hover: #ececef;
+
+  /* Text */
+  --text-primary: #16181d;
+  --text-secondary: #6b7280;
+  --text-muted: #9ca3af;
+  --text-on-brand: #ffffff;
+
+  /* Overlays */
+  --overlay: rgba(15, 15, 19, 0.55);
+
+  /* Brand ghosts (subtle bg tints for cards) */
+  --ghost-purple: rgba(127, 119, 221, 0.10);
+  --ghost-teal: rgba(29, 158, 117, 0.10);
+  --ghost-amber: rgba(186, 117, 23, 0.12);
+  --ghost-coral: rgba(216, 90, 48, 0.10);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.dark {
+  /* Surfaces */
+  --surface-bg: #000000;
+  --surface-card: #13131a;
+  --surface-elevated: #1e1e2e;
+  --surface-soft: #1c1c26;
+  --surface-border: #2a2a35;
+  --surface-hover: #24242f;
+
+  /* Text */
+  --text-primary: #ffffff;
+  --text-secondary: #adb3bf;
+  --text-muted: #6b7280;
+  --text-on-brand: #ffffff;
+
+  /* Overlays */
+  --overlay: rgba(0, 0, 0, 0.7);
+
+  --ghost-purple: rgba(127, 119, 221, 0.15);
+  --ghost-teal: rgba(29, 158, 117, 0.15);
+  --ghost-amber: rgba(186, 117, 23, 0.18);
+  --ghost-coral: rgba(216, 90, 48, 0.15);
+}
+
+/* Map semantic tokens into Tailwind utilities */
+@layer base {
+  * { -webkit-tap-highlight-color: transparent; }
+
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+
+  body {
+    background-color: var(--surface-bg);
+    color: var(--text-primary);
+    font-family: theme(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+}
+
+@layer utilities {
+  .pb-safe { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .h-safe-top { height: max(44px, env(safe-area-inset-top)); }
+  .hero-flow-top { margin-top: calc(-1 * max(44px, env(safe-area-inset-top))); padding-top: max(44px, env(safe-area-inset-top)); }
+  .scroll-smooth { scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
+  /* Semantic surface helpers */
+  .surface-bg        { background-color: var(--surface-bg); }
+  .surface-card      { background-color: var(--surface-card); }
+  .surface-elevated  { background-color: var(--surface-elevated); }
+  .surface-soft      { background-color: var(--surface-soft); }
+  .surface-border    { border-color: var(--surface-border); }
+  .surface-hover     { background-color: var(--surface-hover); }
+
+  .text-primary     { color: var(--text-primary); }
+  .text-secondary   { color: var(--text-secondary); }
+  .text-muted       { color: var(--text-muted); }
+}

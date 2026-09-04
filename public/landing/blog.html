@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blog — Daili Technologies Limited</title>
+<meta name="description" content="Tips, product updates, and stories from Daili — helping everyday Nigerians save smarter and run healthier businesses.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/landing/styles.css">
+</head>
+<body>
+
+<!--
+  ============================================================
+  HOW TO ADD A NEW BLOG POST (read this before editing)
+  ============================================================
+  1. Duplicate one of the existing post files, e.g. copy
+     "blog-savings-habits.html" and rename it to something like
+     "blog-your-new-post-slug.html" (lowercase, hyphens, no spaces).
+  2. Open the new file and change: the <title>, the meta description,
+     the category tag, the date, the headline, the cover image, and
+     the body content between <div class="post__body"> and </div>.
+  3. Come back to THIS file (blog.html) and copy one of the
+     <article class="blog-card">...</article> blocks below.
+     Update its image, category, title, excerpt, and the href to
+     point at your new post's filename.
+  4. Save, then re-deploy (firebase deploy) as usual.
+  ============================================================
+-->
+
+<header class="nav" id="nav">
+  <div class="container nav__inner">
+    <a href="/" class="brand">
+      <span class="brand__text">Daili<span class="brand__sub">TECHNOLOGIES LIMITED</span></span>
+    </a>
+    <nav class="nav__links" aria-label="Primary">
+      <div class="nav__dropdown">
+        <button class="nav__dropdown-trigger" aria-haspopup="true" aria-expanded="false">Product <span class="nav__caret">&#9662;</span></button>
+        <div class="nav__dropdown-menu">
+          <a href="/#daili-savings">Daili Savings</a>
+          <a href="/#daili-regista">Daili Regista</a>
+          <a href="/#vtu-data">VTU &amp; Data</a>
+          <a href="/app">Daili AssetPady (coming soon)</a>
+          <a href="/school">Dailibly School of Digital Engineering</a>
+        </div>
+      </div>
+      <a href="/blog">Blog</a>
+      <a href="/newsletter">Newsletter</a>
+      <a href="/#about">About</a>
+      <div class="nav__dropdown">
+        <button class="nav__dropdown-trigger" aria-haspopup="true" aria-expanded="false">Contact <span class="nav__caret">&#9662;</span></button>
+        <div class="nav__dropdown-menu nav__dropdown-menu--right">
+          <a href="mailto:support@dailiteam.com">Email Us</a>
+          <a href="tel:+2348130921685">Call: 08130921685</a>
+          <a href="https://chat.whatsapp.com/ENbMnULy7sW7q1gzW3ODGU" target="_blank" rel="noopener">WhatsApp Community</a>
+          <a href="https://t.me/+ZUadcvgWBVhmOTJk" target="_blank" rel="noopener">Telegram Community</a>
+          <a href="https://web.facebook.com/dailisoft" target="_blank" rel="noopener">Facebook</a>
+          <a href="https://www.instagram.com/dailisaas?igsh=OHlxMGFqdXNrOTgx" target="_blank" rel="noopener">Instagram</a>
+          <a href="https://linkedin.com/company/daili-technologies-limited" target="_blank" rel="noopener">LinkedIn</a>
+        </div>
+      </div>
+    </nav>
+    <a href="/login" class="btn btn--pill btn--light">Sign in</a>
+    <button class="nav__burger" id="burger" aria-label="Open menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+  <div class="nav__mobile" id="navMobile">
+    <div class="nav__mobile-group">
+      <div class="nav__mobile-group-title">Product</div>
+      <a href="/#daili-savings">Daili Savings</a>
+      <a href="/#daili-regista">Daili Regista</a>
+      <a href="/#vtu-data">VTU &amp; Data</a>
+      <a href="/app">Daili AssetPady (coming soon)</a>
+      <a href="/school">Dailibly School of Digital Engineering</a>
+    </div>
+    <a href="/blog">Blog</a>
+    <a href="/newsletter">Newsletter</a>
+    <a href="/#about">About</a>
+    <div class="nav__mobile-group">
+      <div class="nav__mobile-group-title">Contact</div>
+      <a href="mailto:support@dailiteam.com">Email Us</a>
+      <a href="tel:+2348130921685">Call: 08130921685</a>
+      <a href="https://chat.whatsapp.com/ENbMnULy7sW7q1gzW3ODGU" target="_blank" rel="noopener">WhatsApp Community</a>
+      <a href="https://t.me/+ZUadcvgWBVhmOTJk" target="_blank" rel="noopener">Telegram Community</a>
+      <a href="https://web.facebook.com/dailisoft" target="_blank" rel="noopener">Facebook</a>
+      <a href="https://www.instagram.com/dailisaas?igsh=OHlxMGFqdXNrOTgx" target="_blank" rel="noopener">Instagram</a>
+      <a href="https://linkedin.com/company/daili-technologies-limited" target="_blank" rel="noopener">LinkedIn</a>
+    </div>
+    <a href="/login" class="btn btn--pill btn--light">Sign in</a>
+  </div>
+</header>
+
+<section class="blog-hero">
+  <div class="container">
+    <a href="/" class="legal__back" style="color:rgba(255,255,255,0.75); display:inline-flex; align-items:center; gap:6px; margin-bottom:20px; font-weight:600; font-size:14px;">&larr; Back to Daili</a>
+    <span class="legal__eyebrow">Daili Blog</span>
+    <h1>Tips, stories, and updates from Daili</h1>
+    <p>Practical guidance on saving, running a small business, and building healthier money habits — written for everyday Nigerians.</p>
+  </div>
+</section>
+
+<section class="blog-list">
+  <div class="container">
+    <div class="blog-grid">
+
+      <!-- ===== POST CARD 1 ===== -->
+      <article class="blog-card">
+        <img src="/landing/images/human-needs.jpg" alt="Barber using Daili in his shop" class="blog-card__img">
+        <div class="blog-card__body">
+          <span class="blog-card__meta">Business Management</span>
+          <h2 class="blog-card__title">5 Signs Your Business Needs a Credit Tracker</h2>
+          <p class="blog-card__excerpt">If you're still tracking customer credit in a notebook (or from memory), here's how that habit quietly costs small business owners money — and what to do about it.</p>
+          <a href="/blog-credit-tracking" class="blog-card__link">Read more &rarr;</a>
+        </div>
+      </article>
+
+      <!-- ===== POST CARD 2 ===== -->
+      <article class="blog-card">
+        <img src="/landing/images/who-we-are.jpg" alt="Daili Technologies office" class="blog-card__img">
+        <div class="blog-card__body">
+          <span class="blog-card__meta">How Daili Works</span>
+          <h2 class="blog-card__title">Non-Custodial, Explained: How Daili Keeps Your Money Safe</h2>
+          <p class="blog-card__excerpt">"Non-custodial" sounds technical, but it's actually simple. Here's exactly where your money sits when you save with Daili, and why that matters.</p>
+          <a href="/blog-non-custodial-safety" class="blog-card__link">Read more &rarr;</a>
+        </div>
+      </article>
+
+      <!-- ===== POST CARD 3 ===== -->
+      <article class="blog-card">
+        <img src="/landing/images/banner.jpg" alt="Market trader saving with Daili" class="blog-card__img">
+        <div class="blog-card__body">
+          <span class="blog-card__meta">Money Habits</span>
+          <h2 class="blog-card__title">Small Money, Big Goals: A Simple Way to Start Saving</h2>
+          <p class="blog-card__excerpt">You don't need a large income to build a savings habit. Here's a simple, realistic framework for saving consistently, even when money is tight.</p>
+          <a href="/blog-savings-habits" class="blog-card__link">Read more &rarr;</a>
+        </div>
+      </article>
+
+      <!-- ===== POST CARD 4 ===== -->
+      <article class="blog-card">
+        <img src="/landing/images/blog-jobs-cover.jpg" alt="Group of young people smiling together while looking at a phone with the Daili app" class="blog-card__img">
+        <div class="blog-card__body">
+          <span class="blog-card__meta">Education &amp; Careers</span>
+          <h2 class="blog-card__title">Finding Jobs the Right Way with Dailibly School of Digital Engineering</h2>
+          <p class="blog-card__excerpt">How Dailibly acts as a step-up stone toward global job relevance — plus our plans for internships for high-performing students.</p>
+          <a href="/blog-dsode-jobs" class="blog-card__link">Read more &rarr;</a>
+        </div>
+      </article>
+
+      <!-- ===== POST CARD 5 ===== -->
+      <article class="blog-card">
+        <img src="/landing/images/blog-wellness-cover.jpg" alt="Confident young woman representing digital wellness" class="blog-card__img">
+        <div class="blog-card__body">
+          <span class="blog-card__meta">How Daili Works</span>
+          <h2 class="blog-card__title">Daili Realities into the Digital Wellness of Everyday Africans</h2>
+          <p class="blog-card__excerpt">What digital wellness actually means for everyday Africans, and how Daili's products are built around that reality.</p>
+          <a href="/blog-digital-wellness" class="blog-card__link">Read more &rarr;</a>
+        </div>
+      </article>
+
+      <!-- ===== POST CARD 6 ===== -->
+      <article class="blog-card">
+        <img src="/landing/images/blog-sme-cover.jpg" alt="Market trader using Daili Regista to manage her business" class="blog-card__img">
+        <div class="blog-card__body">
+          <span class="blog-card__meta">Business Management</span>
+          <h2 class="blog-card__title">Why SMEs Must Rethink Asset Management</h2>
+          <p class="blog-card__excerpt">Most small businesses don't have an asset management problem — they have an asset visibility problem. Here's why that distinction matters.</p>
+          <a href="/blog-sme-asset-management" class="blog-card__link">Read more &rarr;</a>
+        </div>
+      </article>
+
+      <!-- ===== POST CARD 7 ===== -->
+      <article class="blog-card">
+        <img src="/landing/images/blog-student-cover.jpg" alt="Young woman holding up her phone with the Daili app" class="blog-card__img">
+        <div class="blog-card__body">
+          <span class="blog-card__meta">Money Habits</span>
+          <h2 class="blog-card__title">Why You Need Daili as a Student</h2>
+          <p class="blog-card__excerpt">From small, irregular income to building real digital skills — here's why Daili fits student life specifically.</p>
+          <a href="/blog-student-life" class="blog-card__link">Read more &rarr;</a>
+        </div>
+      </article>
+
+      <!-- Add new <article class="blog-card">…</article> blocks here as you publish more posts -->
+
+    </div>
+  </div>
+</section>
+
+<footer class="footer" id="contact-footer">
+  <div class="container footer__grid">
+    <div class="footer__brand">
+      <a href="/" class="brand">
+        <span class="brand__text">Daili<span class="brand__sub">TECHNOLOGIES LIMITED</span></span>
+      </a>
+      <p>Africa's Financial SaaS Company Changing the Life of Common Nigerians and Providing Solution for the Formal and Informal Sectors</p>
+      <p class="footer__contact">support@dailiteam.com<br>08130921685</p>
+      <div class="footer__social">
+        <a href="https://chat.whatsapp.com/ENbMnULy7sW7q1gzW3ODGU" target="_blank" rel="noopener" aria-label="WhatsApp">Daili Tech Community (WhatsApp)</a>
+        <a href="https://t.me/+ZUadcvgWBVhmOTJk" target="_blank" rel="noopener" aria-label="Telegram">Daili Tech Community (Telegram)</a>
+        <a href="https://web.facebook.com/dailisoft" target="_blank" rel="noopener" aria-label="Facebook">Facebook</a>
+        <a href="https://www.instagram.com/dailisaas?igsh=OHlxMGFqdXNrOTgx" target="_blank" rel="noopener" aria-label="Instagram">Instagram</a>
+        <a href="https://linkedin.com/company/daili-technologies-limited" target="_blank" rel="noopener" aria-label="LinkedIn">LinkedIn</a>
+      </div>
+    </div>
+    <div class="footer__col">
+      <h4>Product</h4>
+      <ul>
+        <li><a href="/app">Daili Saving</a></li>
+        <li><a href="/app">Daili Regista</a></li>
+        <li><a href="/app">VTU</a></li>
+        <li><a href="/app">Daili Assetpady (coming soon)</a></li>
+        <li><a href="/school">Dailibly School of Digital Engineering</a></li>
+      </ul>
+    </div>
+    <div class="footer__col">
+      <h4>Company</h4>
+      <ul>
+        <li><a href="/#about">About</a></li>
+        <li><a href="/#contact">Career</a></li>
+        <li><a href="/#contact">Contact</a></li>
+      </ul>
+    </div>
+    <div class="footer__col">
+      <h4>Resources</h4>
+      <ul>
+        <li><a href="/blog">Blog</a></li>
+        <li><a href="/newsletter">Newsletter</a></li>
+        <li><a href="/product-policy">Product Policy</a></li>
+        <li><a href="/terms">Terms of Service</a></li>
+        <li><a href="/data-protection">Privacy &amp; Data Protection</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="container footer__bottom">
+    <p>&copy; <span id="year"></span> Daili. All rights reserved | Registered Name Daili Technologies Limited (RC 9610035)</p>
+  </div>
+</footer>
+
+<script src="/landing/script.js"></script>
+</body>
+</html>
