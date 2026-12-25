@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\WalletService;
-use Illuminate\Http\{JsonResponse, Request};
-use Illuminate\Support\Facades\Hash;
+use App\Support\CustomerWording;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class WalletController extends Controller
 {
@@ -14,23 +16,29 @@ class WalletController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
-        $wallet = $this->walletService->getOrCreate($user);
 
         return response()->json([
-            'wallet' => [
-                'total_balance' => $wallet->total_balance,
-                'saved_amount' => $wallet->saved_amount,
-                'available_balance' => $wallet->available_balance,
-            ],
-            'virtual_account' => $user->virtualAccount,
+            'wallet' => $this->walletService->walletSnapshot($user),
+            'virtual_account' => $this->presentAccount($user->virtualAccount),
         ]);
     }
 
     public function ensureVirtualAccount(Request $request): JsonResponse
     {
-        $va = $this->walletService->ensureVirtualAccount($request->user());
+        try {
+            $va = $this->walletService->ensureVirtualAccount($request->user());
+        } catch (\DomainException $e) {
+            return response()->json([
+                'message' => $this->safeMessage($e),
+                'kyc_required' => $request->user()->kyc_status !== 'verified',
+            ], $e->getCode() ?: 422);
+        } catch (\Throwable $e) {
+            report($e);
 
-        return response()->json(['virtual_account' => $va]);
+            return response()->json(['message' => 'Could not create your account right now. Please try again.'], 502);
+        }
+
+        return response()->json(['virtual_account' => $this->presentAccount($va)]);
     }
 
     private function kycBlocked(): JsonResponse
@@ -42,31 +50,28 @@ class WalletController extends Controller
     {
         $request->validate([
             'amount' => 'required|numeric|min:100',
-            'goal_id' => 'nullable|uuid|exists:savings_goals,id',
+            'goal_id' => 'required|uuid|exists:savings_goals,id',
         ]);
 
-        $amountKobo = (int)($request->amount * 100);
+        $amountKobo = (int) ($request->amount * 100);
         try {
             $tx = $this->walletService->manualSave($request->user(), $amountKobo, $request->goal_id);
         } catch (\DomainException $e) {
-            return $this->kycBlocked();
+            return $e->getCode() === 403
+                ? $this->kycBlocked()
+                : response()->json(['message' => $this->safeMessage($e)], 422);
         }
 
-        $wallet = $this->walletService->getOrCreate($request->user());
         $streak = $request->user()->streak()->first();
 
         return response()->json([
             'transaction' => $tx,
-            'wallet' => [
-                'total_balance' => $wallet->total_balance,
-                'saved_amount' => $wallet->saved_amount,
-                'available_balance' => $wallet->available_balance,
-            ],
+            'wallet' => $this->walletService->walletSnapshot($request->user()),
             'streak' => $streak,
         ], 201);
     }
 
-public function withdraw(Request $request): JsonResponse
+    public function withdraw(Request $request): JsonResponse
     {
         $request->validate([
             'amount' => 'required|numeric|min:100',
@@ -82,16 +87,16 @@ public function withdraw(Request $request): JsonResponse
 
         $user = $request->user();
 
-        if (!$user->verifyPin($request->pin)) {
+        if (! $user->verifyPin($request->pin)) {
             return response()->json(['message' => 'Incorrect PIN.'], 422);
         }
 
-        $amountKobo = (int)($request->amount * 100);
+        $amountKobo = (int) ($request->amount * 100);
         $source = $request->source;
 
         try {
             if ($source === 'goal') {
-                if (!$request->goal_id) {
+                if (! $request->goal_id) {
                     return response()->json(['message' => 'Goal ID is required for goal withdrawal.'], 422);
                 }
 
@@ -115,9 +120,10 @@ public function withdraw(Request $request): JsonResponse
                 ]);
             }
         } catch (\DomainException $e) {
-            return $this->kycBlocked();
+            return $e->getCode() === 403
+                ? $this->kycBlocked()
+                : response()->json(['message' => $this->safeMessage($e)], 422);
         }
-
 
         return response()->json(['transaction' => $tx, 'message' => 'Withdrawal initiated.'], 201);
     }
@@ -134,11 +140,11 @@ public function withdraw(Request $request): JsonResponse
 
         $user = $request->user();
 
-        if (!$user->verifyPin($request->pin)) {
+        if (! $user->verifyPin($request->pin)) {
             return response()->json(['message' => 'Incorrect PIN.'], 422);
         }
 
-        $amountKobo = (int)($request->amount * 100);
+        $amountKobo = (int) ($request->amount * 100);
 
         try {
             $tx = $this->walletService->transferToAvailable(
@@ -148,49 +154,81 @@ public function withdraw(Request $request): JsonResponse
                 $request->goal_id
             );
         } catch (\DomainException $e) {
-            return $this->kycBlocked();
+            return $e->getCode() === 403
+                ? $this->kycBlocked()
+                : response()->json(['message' => $this->safeMessage($e)], 422);
         }
-
-        $wallet = $this->walletService->getOrCreate($user);
 
         return response()->json([
             'transaction' => $tx,
-            'wallet' => [
-                'total_balance' => $wallet->total_balance,
-                'saved_amount' => $wallet->saved_amount,
-                'available_balance' => $wallet->available_balance,
-            ],
+            'wallet' => $this->walletService->walletSnapshot($user),
             'message' => 'Transfer completed.',
         ], 201);
     }
 
-    // TEST ONLY: Add funds to wallet
-    public function fund(Request $request): JsonResponse
+    // Send to another Daili user (instant internal P2P)
+    public function send(Request $request): JsonResponse
     {
-        $request->validate(['amount' => 'required|numeric|min:1']);
-        
-        $wallet = $this->walletService->getOrCreate($request->user());
-        $wallet->total_balance_kobo += (int)($request->amount * 100);
-        $wallet->save();
+        $request->validate([
+            'amount' => 'required|numeric|min:100',
+            'pin' => 'required|string|size:6',
+            'recipient' => 'required|string|max:190',
+            'source' => 'required|in:wallet,saved,goal',
+            'goal_id' => 'nullable|uuid|exists:savings_goals,id',
+        ]);
+
+        $user = $request->user();
+
+        if (! $user->verifyPin($request->pin)) {
+            return response()->json(['message' => 'Incorrect PIN.'], 422);
+        }
+
+        $recipientKey = mb_strtolower(trim($request->recipient));
+        $recipient = User::where('email', $recipientKey)
+            ->orWhereRaw('LOWER(phone) = ?', [$recipientKey])
+            ->first();
+
+        if (! $recipient) {
+            return response()->json(['message' => 'Recipient not found. Enter a registered phone number or email.'], 422);
+        }
+        if ($recipient->id === $user->id) {
+            return response()->json(['message' => 'You cannot send money to yourself.'], 422);
+        }
+
+        $amountKobo = (int) ($request->amount * 100);
+
+        try {
+            $tx = $this->walletService->sendToUser(
+                $user,
+                $recipient,
+                $amountKobo,
+                $request->source,
+                $request->goal_id
+            );
+        } catch (\DomainException $e) {
+            if ($e->getCode() === 403) {
+                return $this->kycBlocked();
+            }
+
+            return response()->json(['message' => $this->safeMessage($e)], 422);
+        }
 
         return response()->json([
-            'message' => 'Wallet funded.',
-            'wallet' => [
-                'total_balance' => $wallet->total_balance,
-                'saved_amount' => $wallet->saved_amount,
-                'available_balance' => $wallet->available_balance,
-            ],
-        ]);
+            'transaction' => $tx,
+            'wallet' => $this->walletService->walletSnapshot($user),
+            'message' => 'Sent successfully.',
+        ], 201);
     }
 
-    // List Monnify-supported banks
+    // List banks supported by Anchor
     public function banks(Request $request): JsonResponse
     {
         try {
             $banks = $this->walletService->listBanks();
+
             return response()->json(['banks' => $banks]);
         } catch (\Exception $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => $this->safeMessage($e)], 422);
         }
     }
 
@@ -210,9 +248,56 @@ public function withdraw(Request $request): JsonResponse
                 $request->bank_code,
                 $request->boolean('save_beneficiary')
             );
+
             return response()->json($resolved);
         } catch (\Exception $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => $this->safeMessage($e)], 422);
         }
+    }
+
+    // Resolve a Daili user by phone or email (P2P auto-fill)
+    public function resolveUser(Request $request): JsonResponse
+    {
+        $request->validate(['recipient' => 'required|string|max:190']);
+
+        $key = mb_strtolower(trim($request->recipient));
+        $recipient = User::where('email', $key)
+            ->orWhereRaw('LOWER(phone) = ?', [$key])
+            ->first();
+
+        if (! $recipient) {
+            return response()->json(['message' => 'Recipient not found. Enter a registered phone number or email.'], 404);
+        }
+
+        return response()->json([
+            'user' => [
+                'id' => $recipient->id,
+                'full_name' => $recipient->full_name,
+                'phone' => $recipient->phone,
+                'email' => $recipient->email,
+                'avatar_url' => $recipient->avatar_url,
+            ],
+        ]);
+    }
+
+    private function presentAccount(mixed $account): mixed
+    {
+        if (! $account) {
+            return $account;
+        }
+
+        $data = is_array($account) ? $account : $account->toArray();
+        $data['bank_name'] = CustomerWording::clean($data['bank_name'] ?? null);
+
+        return $data;
+    }
+
+    private function safeMessage(\Throwable $e): string
+    {
+        if ($e instanceof \App\Services\Payment\Anchor\AnchorApiException) {
+            return 'The bank service is temporarily unavailable. Please try again.';
+        }
+
+        return (string) CustomerWording::clean($e->getMessage());
     }
 }

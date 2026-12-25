@@ -22,6 +22,7 @@ class TwoFactorController extends Controller
     public function setup(): JsonResponse
     {
         $data = $this->twoFactorService->generateSecret();
+
         return response()->json($data);
     }
 
@@ -29,23 +30,23 @@ class TwoFactorController extends Controller
     {
         $data = $request->validate([
             'secret' => 'required|string',
-            'code'   => 'required|string',
+            'code' => 'required|string',
         ]);
 
-        if (!$this->twoFactorService->verify($data['secret'], $data['code'])) {
+        if (! $this->twoFactorService->verify($data['secret'], $data['code'])) {
             return response()->json(['message' => 'Invalid verification code. Please try again.'], 422);
         }
 
         $user = $request->user();
         $user->update([
-            'two_factor_secret'        => $data['secret'],
-            'two_factor_confirmed_at'  => now(),
-            'two_factor_recovery_codes'=> $this->twoFactorService->generateRecoveryCodes(),
+            'two_factor_secret' => $data['secret'],
+            'two_factor_confirmed_at' => now(),
+            'two_factor_recovery_codes' => $this->twoFactorService->generateRecoveryCodes(),
         ]);
 
         return response()->json([
-            'message'        => 'Two-factor authentication enabled.',
-            'enabled'        => true,
+            'message' => 'Two-factor authentication enabled.',
+            'enabled' => true,
             'recovery_codes' => $user->two_factor_recovery_codes,
         ]);
     }
@@ -62,13 +63,13 @@ class TwoFactorController extends Controller
             ? $this->twoFactorService->verify($user->two_factor_secret, $data['code'])
             : false;
 
-        if (!$verified && !$this->twoFactorService->verifyRecoveryCode($user, $data['code'])) {
+        if (! $verified && ! $this->twoFactorService->verifyRecoveryCode($user, $data['code'])) {
             return response()->json(['message' => 'Unable to verify. Check the code and try again.'], 422);
         }
 
         $user->update([
-            'two_factor_secret'         => null,
-            'two_factor_confirmed_at'   => null,
+            'two_factor_secret' => null,
+            'two_factor_confirmed_at' => null,
             'two_factor_recovery_codes' => null,
         ]);
 
@@ -79,7 +80,7 @@ class TwoFactorController extends Controller
     {
         $data = $request->validate([
             'temp_token' => 'required|string',
-            'code'       => 'required|string',
+            'code' => 'required|string',
         ]);
 
         $payload = decrypt($data['temp_token']);
@@ -88,7 +89,7 @@ class TwoFactorController extends Controller
         }
 
         $user = User::find($payload['user_id'] ?? null);
-        if (!$user) {
+        if (! $user) {
             return response()->json(['message' => 'Invalid login session.'], 401);
         }
 
@@ -96,14 +97,19 @@ class TwoFactorController extends Controller
             ? $this->twoFactorService->verify($user->two_factor_secret, $data['code'])
             : false;
 
-        if (!$verified && !$this->twoFactorService->verifyRecoveryCode($user, $data['code'])) {
+        if (! $verified && ! $this->twoFactorService->verifyRecoveryCode($user, $data['code'])) {
             return response()->json(['message' => 'Invalid verification code.'], 422);
         }
 
+        if ($user->requiresAnchorRekyc()) {
+            $user->resetKycForAnchor();
+        }
+
         $token = $user->createToken('mobile')->plainTextToken;
+
         return response()->json([
             'token' => $token,
-            'user'  => $user->load('wallet', 'streak'),
+            'user' => $user->load('wallet', 'streak'),
         ]);
     }
 }

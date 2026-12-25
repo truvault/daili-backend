@@ -2,7 +2,7 @@ import React from 'react'
 import { bankColor, bankInitials, logosByCode } from './bankLogos'
 
 interface BankLogoProps {
-  /** Monnify bank code. */
+  /** Bank code. */
   code?: string | null
   /** Bank display name (used for badge initials/fallback). */
   name?: string | null
@@ -18,12 +18,13 @@ export function BankLogo({ code, name, size = 36, className }: BankLogoProps) {
   const c = code ?? ''
   const label = name || c
   const imgUrl = logosByCode[c]
+  const isImg = Boolean(imgUrl)
 
   const style: React.CSSProperties = {
     width: size,
     height: size,
     borderRadius: size / 2,
-    backgroundColor: bankColor(c),
+    backgroundColor: isImg ? '#fff' : bankColor(c),
     color: '#fff',
     fontSize: Math.max(11, size * 0.36),
     fontWeight: 700,
@@ -34,12 +35,13 @@ export function BankLogo({ code, name, size = 36, className }: BankLogoProps) {
     overflow: 'hidden',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    padding: isImg ? Math.max(2, size * 0.13) : 0,
   }
 
   return (
     <div style={style} className={className} aria-label={label || 'bank'}>
       {imgUrl ? (
-        <img src={imgUrl} alt={label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <img src={imgUrl} alt={label} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
       ) : (
         <span>{bankInitials(label)}</span>
       )}

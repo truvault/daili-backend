@@ -32,7 +32,7 @@ class AppNotificationMail extends Mailable
             view: 'emails.notification',
             with: [
                 'title' => $this->title,
-                'message' => $this->message,
+                'body' => $this->message,
                 'type' => $this->type,
             ],
         );

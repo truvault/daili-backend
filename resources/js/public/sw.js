@@ -1,4 +1,4 @@
-const CACHE = 'daili-v1';
+const CACHE = 'daili-v3';
 const CORE_ASSETS = [
   '/',
   '/index.php',
@@ -27,6 +27,18 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Never cache API calls or Vite's dev-server modules (HMR), otherwise
+  // a stale App bundle can be served after a source change.
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.searchParams.has('t')
+  ) {
+    return;
+  }
 
   event.respondWith(
     fetch(request)

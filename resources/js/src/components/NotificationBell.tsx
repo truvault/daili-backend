@@ -3,9 +3,12 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { notificationsApi, type AppNotification } from '../services/api'
 import { timeAgo } from '../utils/format'
+import { useAuthStore, useUIStore } from '../store'
 import toast from 'react-hot-toast'
 
 export function NotificationBell() {
+  const user = useAuthStore((s) => s.user)
+  const openFeature = useUIStore((s) => s.openFeature)
   const [unreadCount, setUnreadCount] = useState(0)
   const [items, setItems] = useState<AppNotification[]>([])
   const [open, setOpen] = useState(false)
@@ -56,14 +59,20 @@ export function NotificationBell() {
   }
 
   const markRead = async (n: AppNotification) => {
-    if (n.is_read) return
-    setItems((prev) => prev.map((p) => (p.id === n.id ? { ...p, is_read: true } : p)))
-    const prev = unreadCount
-    setUnreadCount(Math.max(0, prev - 1))
-    try {
-      await notificationsApi.markRead(n.id)
-    } catch {
-      setUnreadCount(prev)
+    if (!n.is_read) {
+      setItems((prev) => prev.map((p) => (p.id === n.id ? { ...p, is_read: true } : p)))
+      const prev = unreadCount
+      setUnreadCount(Math.max(0, prev - 1))
+      try {
+        await notificationsApi.markRead(n.id)
+      } catch {
+        setUnreadCount(prev)
+      }
+    }
+
+    if (n.type === 'support') {
+      setOpen(false)
+      openFeature(user?.is_support_agent ? 'support-inbox' : 'support')
     }
   }
 
@@ -92,19 +101,19 @@ export function NotificationBell() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/70 z-[60] flex items-end"
+              className="fixed inset-0 bg-black/70 z-[60] flex items-end lg:items-center lg:p-6"
               onClick={() => setOpen(false)}
             >
               <motion.div
                 initial={{ y: 120 }}
                 animate={{ y: 0 }}
                 exit={{ y: 120 }}
-                className="bg-white w-full rounded-t-3xl max-w-sm mx-auto max-h-[80vh] flex flex-col overflow-hidden"
+                className="bg-surface-card w-full rounded-t-3xl max-w-sm mx-auto max-h-[80vh] flex flex-col overflow-hidden lg:max-w-md lg:rounded-3xl"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mt-3 mb-2" />
-                <div className="flex items-center justify-between px-5 py-3 border-b border-neutral-200">
-                  <h3 className="text-lg font-semibold text-neutral-900">Notifications</h3>
+                <div className="w-10 h-1 bg-surface-border rounded-full mx-auto mt-3 mb-2" />
+                <div className="flex items-center justify-between px-5 py-3 border-b border-surface-border">
+                  <h3 className="text-lg font-semibold text-primary">Notifications</h3>
                   {unreadCount > 0 && (
                     <button onClick={markAllRead} className="text-xs font-semibold text-teal-600">
                       Mark all read
@@ -114,23 +123,23 @@ export function NotificationBell() {
 
                 <div className="flex-1 overflow-y-auto">
                   {loading ? (
-                    <p className="text-center py-10 text-neutral-500 text-sm">Loading...</p>
+                    <p className="text-center py-10 text-secondary text-sm">Loading...</p>
                   ) : items.length === 0 ? (
-                    <p className="text-center py-10 text-neutral-500 text-sm">No notifications yet.</p>
+                    <p className="text-center py-10 text-secondary text-sm">No notifications yet.</p>
                   ) : (
-                    <div className="divide-y divide-neutral-200">
+                    <div className="divide-y divide-surface-border">
                       {items.map((n) => (
                         <button
                           key={n.id}
                           onClick={() => markRead(n)}
-                          className={`w-full text-left px-5 py-3.5 transition-colors ${n.is_read ? 'bg-transparent' : 'bg-purple-50'}`}
+                          className={`w-full text-left px-5 py-3.5 transition-colors ${n.is_read ? 'bg-transparent' : 'bg-purple-400/10'}`}
                         >
                           <div className="flex items-start gap-2.5">
-                            <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.is_read ? 'bg-neutral-300' : 'bg-purple-400'}`} />
+                            <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.is_read ? 'bg-surface-border' : 'bg-purple-400'}`} />
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-semibold text-neutral-900">{n.title}</p>
-                              <p className="text-xs text-neutral-600 mt-0.5 leading-relaxed">{n.message}</p>
-                              <p className="text-[10px] text-neutral-400 mt-1">{timeAgo(n.created_at)}</p>
+                              <p className="text-sm font-semibold text-primary">{n.title}</p>
+                              <p className="text-xs text-secondary mt-0.5 leading-relaxed">{n.message}</p>
+                              <p className="text-[10px] text-muted mt-1">{timeAgo(n.created_at)}</p>
                             </div>
                           </div>
                         </button>

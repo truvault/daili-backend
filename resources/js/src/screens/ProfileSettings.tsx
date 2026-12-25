@@ -6,12 +6,15 @@ import { getTranslation, type Language, type TranslationKey } from '../i18n/tran
 import { useThemeStore } from '../context/ThemeContext'
 import { BankPicker } from '../components/bank/BankPicker'
 import { BankLogo } from '../components/bank/BankLogo'
+import KeypadInput from '../components/ui/KeypadInput'
+import SelectField from '../components/ui/SelectField'
 
-type SettingTab = 'main' | 'edit' | 'kyc' | 'bank' | 'language' | 'pin' | 'security' | 'notifications' | 'business'
+type SettingTab = 'main' | 'edit' | 'kyc' | 'bank' | 'language' | 'pin' | 'security' | 'notifications' | 'business' | 'theme'
 
 export default function ProfileSettingsScreen() {
   const { user, logout, setUser, setPreferredLanguage } = useAuthStore()
-  const { activeFeature, goHome } = useUIStore()
+  const { activeFeature, goHome, openFeature } = useUIStore()
+  const theme = useThemeStore((s) => s.theme)
   const [activeTab, setActiveTab] = useState<SettingTab>('main')
   const [avatarUploading, setAvatarUploading] = useState(false)
   const isFeature = activeFeature === 'profile'
@@ -45,16 +48,16 @@ export default function ProfileSettingsScreen() {
   }
 
   return (
-    <div className="pb-4">
+    <div className="pb-4 lg:mx-auto lg:max-w-5xl lg:px-8 lg:pt-6 lg:pb-10">
       {/* Header */}
       {activeTab === 'main' ? (
         <>
           {isFeature && (
-            <div className="px-4 pt-3">
+            <div className="px-4 pt-3 lg:hidden">
               <button
                 onClick={goHome}
                 aria-label="Back"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border surface-border text-primary"
+                className="flex h-9 w-9 items-center justify-center rounded-xl surface-card card-soft-sm text-primary"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M15 18l-6-6 6-6" />
@@ -62,7 +65,7 @@ export default function ProfileSettingsScreen() {
               </button>
             </div>
           )}
-          <div className="px-4 pt-6 pb-5 text-center">
+          <div className="px-4 pt-6 pb-5 text-center lg:mx-auto lg:mt-2 lg:max-w-2xl lg:rounded-3xl lg:border lg:border-surface-border lg:bg-surface-card lg:px-8 lg:py-8">
             <button
               onClick={() => { fileInputRef.current?.click() }}
               className="relative w-20 h-20 bg-purple-400 rounded-full flex items-center justify-center text-white text-2xl font-bold mx-auto mb-3 overflow-hidden ring-4 ring-purple-400/20"
@@ -105,12 +108,14 @@ export default function ProfileSettingsScreen() {
             </div>
           </div>
 
+          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
           {/* Menu Items */}
-          <div className="mt-6 space-y-0">
+          <div className="mt-6 space-y-0 lg:mt-0 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-surface-border lg:bg-surface-card">
             {[
               { id: 'business' as const, label: t('mode_business'), value: '🏪', icon: '🏪' },
               { id: 'bank' as const, label: t('linked_bank'), value: '🏦', icon: '🏦' },
               { id: 'language' as const, label: t('language'), value: getLangLabel(user?.preferred_language), icon: '🌐' },
+              { id: 'theme' as const, label: t('theme'), value: theme === 'dark' ? t('theme_dark') : t('theme_light'), icon: theme === 'dark' ? '🌙' : '☀️' },
               { id: 'pin' as const, label: t('change_pin'), value: '', icon: '🔐' },
               { id: 'security' as const, label: t('two_factor_security'), value: '', icon: '🛡️' },
               { id: 'notifications' as const, label: t('notifications'), value: '', icon: '🔔' },
@@ -125,7 +130,7 @@ export default function ProfileSettingsScreen() {
                   <span className="text-primary text-sm font-medium">{item.label}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {item.id === 'language' && <span className="text-secondary text-xs">{item.value}</span>}
+                  {(item.id === 'language' || item.id === 'theme') && <span className="text-secondary text-xs">{item.value}</span>}
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="text-secondary">
                     <path d="M6 12l4-4-4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
@@ -134,20 +139,92 @@ export default function ProfileSettingsScreen() {
             ))}
           </div>
 
+          <div className="mt-6 lg:mt-0 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-surface-border lg:bg-surface-card">
+            <p className="px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Business setup</p>
+            <button
+              onClick={() => openFeature('locations')}
+              className="w-full flex items-center justify-between px-4 py-4 border-b border-surface-elevated hover:bg-surface-elevated/30 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-300">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 10c0 6-9 11-9 11S3 16 3 10a9 9 0 1 1 18 0z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                </span>
+                <span className="text-primary text-sm font-medium">Locations</span>
+              </div>
+              <span className="text-secondary text-xs">Branches</span>
+            </button>
+            <button
+              onClick={() => openFeature('team')}
+              className="w-full flex items-center justify-between px-4 py-4 border-b border-surface-elevated hover:bg-surface-elevated/30 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-500/10 text-purple-500">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg>
+                </span>
+                <span className="text-primary text-sm font-medium">Team & access</span>
+              </div>
+              <span className="text-secondary text-xs">Staff</span>
+            </button>
+          </div>
+
+          <div className="mt-6 lg:mt-0 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-surface-border lg:bg-surface-card">
+            <p className="px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Help & support</p>
+            <button
+              onClick={() => openFeature('support')}
+              className="w-full flex items-center justify-between px-4 py-4 border-b border-surface-elevated hover:bg-surface-elevated/30 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-300">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 12a8 8 0 0 1 16 0v4a3 3 0 0 1-3 3h-2" />
+                    <path d="M4 12v3a2 2 0 0 0 2 2h1v-6H6a2 2 0 0 0-2 2zM20 12v3a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z" />
+                  </svg>
+                </span>
+                <span className="text-primary text-sm font-medium">Support & FAQ</span>
+              </div>
+              <span className="text-secondary text-xs">Get help</span>
+            </button>
+            {user?.is_support_agent && (
+              <button
+                onClick={() => openFeature('support-inbox')}
+                className="w-full flex items-center justify-between px-4 py-4 border-b border-surface-elevated hover:bg-surface-elevated/30 transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-500/10 text-purple-500">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 4h16v12H7l-3 3V4z" />
+                      <path d="M8 8h8M8 12h5" />
+                    </svg>
+                  </span>
+                  <span className="text-primary text-sm font-medium">Agent inbox</span>
+                </div>
+                <span className="text-secondary text-xs">Tickets</span>
+              </button>
+            )}
+          </div>
+          </div>
+
           {/* Logout Button */}
           <button
             onClick={() => {
               logout()
               toast.success(t('logout') + '.')
             }}
-            className="mx-4 mt-6 w-[calc(100%-2rem)] text-coral-400 text-sm font-medium py-3 border border-coral-400/30 rounded-2xl hover:bg-coral-400/5 transition-colors"
+            className="mx-4 mt-6 w-[calc(100%-2rem)] text-coral-400 text-sm font-medium py-3 border border-coral-400/30 rounded-2xl hover:bg-coral-400/5 transition-colors lg:mx-auto lg:mt-8 lg:w-full lg:max-w-md"
           >
             {t('logout')}
           </button>
         </>
       ) : (
         <>
-          <div className="flex items-center px-4 pt-4 pb-4">
+          <div className="flex items-center px-4 pt-4 pb-4 lg:px-0 lg:pt-0">
             <button
               onClick={handleBack}
               className="mr-3 p-2 hover:bg-surface-elevated rounded-lg transition-colors"
@@ -156,7 +233,7 @@ export default function ProfileSettingsScreen() {
                 <path d="M12 16L6 10l6-6" stroke="#888" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
-            <h2 className="text-primary text-lg font-semibold">
+            <h2 className="text-primary text-lg font-semibold lg:text-xl">
               {activeTab === 'bank' && t('linked_bank')}
               {activeTab === 'language' && t('language')}
               {activeTab === 'pin' && t('change_pin')}
@@ -165,9 +242,11 @@ export default function ProfileSettingsScreen() {
               {activeTab === 'edit' && t('edit_profile')}
               {activeTab === 'kyc' && t('kyc_verification')}
               {activeTab === 'business' && t('mode_business')}
+              {activeTab === 'theme' && t('theme')}
             </h2>
           </div>
 
+          <div className="lg:mx-auto lg:max-w-2xl">
           {activeTab === 'bank' && <LinkedBankAccountScreen />}
           {activeTab === 'language' && <LanguageSettingsScreen />}
           {activeTab === 'pin' && <ChangePINScreen />}
@@ -176,6 +255,8 @@ export default function ProfileSettingsScreen() {
           {activeTab === 'edit' && <EditProfileScreen />}
           {activeTab === 'kyc' && <KYCScreen />}
           {activeTab === 'business' && <BusinessFieldsScreen />}
+          {activeTab === 'theme' && <ThemeSettingsScreen />}
+          </div>
         </>
       )}
     </div>
@@ -196,8 +277,6 @@ function getLangLabel(lang?: string): string {
 function BusinessFieldsScreen() {
   const { user } = useAuthStore()
   const { profile, setProfile } = useBusinessStore()
-  const theme = useThemeStore((s) => s.theme)
-  const setTheme = useThemeStore((s) => s.setTheme)
   const [name, setName] = useState('')
   const [bizType, setBizType] = useState('')
   const [location, setLocation] = useState('')
@@ -253,16 +332,13 @@ function BusinessFieldsScreen() {
 
         <div>
           <label className="text-secondary text-xs mb-2 block">{t('biz_type_label')}</label>
-          <select
+          <SelectField
             value={bizType}
-            onChange={(e) => setBizType(e.target.value)}
+            onChange={setBizType}
+            title={t('biz_type_placeholder')}
+            options={['Store', 'Market Trader', 'Kiosk', 'Restaurant', 'Agriculture', 'Services', 'Other'].map((x) => ({ value: x.toLowerCase(), label: x }))}
             className="w-full bg-surface-elevated border border-surface-border rounded-2xl px-4 py-3.5 text-primary focus:border-purple-400 focus:outline-none"
-          >
-            <option value="">{t('biz_type_placeholder')}</option>
-            {['Store', 'Market Trader', 'Kiosk', 'Restaurant', 'Agriculture', 'Services', 'Other'].map((x) => (
-              <option key={x} value={x.toLowerCase()}>{x}</option>
-            ))}
-          </select>
+          />
         </div>
 
         <div>
@@ -284,15 +360,34 @@ function BusinessFieldsScreen() {
       >
         {saving ? t('saving') : t('save_business_profile')}
       </button>
+    </div>
+  )
+}
 
-      <div className="mt-8">
-        <button
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          className="w-full surface-elevated text-primary font-semibold rounded-2xl py-3.5 border border-surface-border"
-        >
-          {theme === 'dark' ? `☀️ ${t('switch_to_light')}` : `🌙 ${t('switch_to_dark')}`}
-        </button>
-      </div>
+function ThemeSettingsScreen() {
+  const { user } = useAuthStore()
+  const theme = useThemeStore((s) => s.theme)
+  const toggle = useThemeStore((s) => s.toggle)
+
+  const lang = (user?.preferred_language || 'english') as Language
+  const t = (key: TranslationKey) => getTranslation(lang, key)
+
+  return (
+    <div className="px-4 py-2 space-y-4">
+      <button
+        onClick={toggle}
+        className="w-full surface-elevated flex items-center justify-between rounded-2xl py-4 px-4 card-soft-sm"
+      >
+        <div className="flex items-center gap-3">
+          <span className="text-lg">{theme === 'dark' ? '🌙' : '☀️'}</span>
+          <span className="text-primary text-sm font-medium">
+            {theme === 'dark' ? t('switch_to_light') : t('switch_to_dark')}
+          </span>
+        </div>
+        <span className="text-secondary text-xs">
+          {theme === 'dark' ? t('theme_dark') : t('theme_light')}
+        </span>
+      </button>
     </div>
   )
 }
@@ -386,25 +481,36 @@ function EditProfileScreen() {
 
 function KYCScreen() {
   const { user, setUser } = useAuthStore()
-  const [bvn, setBvn] = useState('')
-  const [nin, setNin] = useState('')
-  const [banks, setBanks] = useState<Bank[]>([])
-  const [banksLoading, setBanksLoading] = useState(true)
-  const [kycBankCode, setKycBankCode] = useState<string | null>(null)
-  const [kycAccount, setKycAccount] = useState('')
+  const [form, setForm] = useState({
+    bvn: '',
+    date_of_birth: '',
+    gender: '',
+    address_line_1: '',
+    address_line_2: '',
+    city: '',
+    state: '',
+    postal_code: '',
+    country: 'NG',
+  })
   const [loading, setLoading] = useState(false)
+  const [syncing, setSyncing] = useState(false)
 
-  // Update form when user data loads
   useEffect(() => {
     if (user) {
-      setBvn((user as any).bvn || '')
-      setNin((user as any).nin || '')
+      const u = user as any
+      setForm({
+        bvn: u.bvn || '',
+        date_of_birth: u.date_of_birth || '',
+        gender: u.gender || '',
+        address_line_1: u.address_line_1 || '',
+        address_line_2: u.address_line_2 || '',
+        city: u.city || '',
+        state: u.state || '',
+        postal_code: u.postal_code || '',
+        country: u.country || 'NG',
+      })
     }
   }, [user])
-
-  useEffect(() => {
-    walletApi.banks().then(({ data }) => setBanks(data.banks || [])).catch(() => {}).finally(() => setBanksLoading(false))
-  }, [])
 
   const lang = (user?.preferred_language || 'english') as Language
   const t = (key: TranslationKey) => getTranslation(lang, key)
@@ -413,36 +519,61 @@ function KYCScreen() {
   const isVerified = kycStatus === 'verified'
   const isPending = kycStatus === 'pending'
 
+  const update = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }))
+
   const handleSubmitKYC = async () => {
-    if (bvn.length !== 11) {
+    if (form.bvn.length !== 11) {
       toast.error('BVN must be 11 digits')
       return
     }
-    if (!kycBankCode) {
-      toast.error('Select your bank')
+    if (!form.date_of_birth) {
+      toast.error('Enter your date of birth')
       return
     }
-    if (kycAccount.length !== 10) {
-      toast.error('Account number must be 10 digits')
+    if (!form.gender) {
+      toast.error('Select your gender')
+      return
+    }
+    if (!form.address_line_1 || !form.city || !form.state) {
+      toast.error('Enter your full address')
       return
     }
     setLoading(true)
     try {
-      const { data } = await profileApi.updateKYC({ bvn, account_number: kycAccount, bank_code: kycBankCode, nin: nin || undefined })
+      const { data } = await profileApi.submitKYC({
+        bvn: form.bvn,
+        date_of_birth: form.date_of_birth,
+        gender: form.gender,
+        address_line_1: form.address_line_1,
+        address_line_2: form.address_line_2 || undefined,
+        city: form.city,
+        state: form.state,
+        postal_code: form.postal_code || undefined,
+        country: form.country || 'NG',
+      })
       setUser(data.user)
-      if (data.matched === true) {
-        toast.success('Identity verified successfully!')
-      } else if (data.matched === false) {
-        toast.error('BVN did not match your account. Check the details and try again.')
-      } else {
-        toast.success('KYC documents submitted! Verification in progress.')
-      }
+      toast.success(data.message || 'Verification submitted!')
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed to submit KYC')
     } finally {
       setLoading(false)
     }
   }
+
+  const handleSyncKYC = async () => {
+    setSyncing(true)
+    try {
+      const { data } = await profileApi.syncKYC()
+      setUser(data.user)
+      toast.success(data.kyc_status === 'verified' ? 'Identity verified!' : 'Verification still in progress.')
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Could not check verification status')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const inputClass = 'w-full bg-surface-bg border border-surface-border rounded-xl px-4 py-3 text-primary placeholder:text-muted focus:border-purple-400 focus:outline-none'
 
   return (
     <div className="px-4 py-4">
@@ -465,12 +596,23 @@ function KYCScreen() {
             </svg>
           </div>
           <h3 className="text-amber-400 text-lg font-semibold mb-2">{t('kyc_pending')}</h3>
-          <p className="text-secondary text-sm">{t('verification_in_progress')}</p>
+          <p className="text-secondary text-sm mb-5">{t('verification_in_progress')}</p>
+          <button onClick={handleSyncKYC} disabled={syncing} className="bg-purple-400 disabled:opacity-50 text-white text-sm font-semibold rounded-xl px-6 py-3">
+            {syncing ? t('saving') : 'Check status'}
+          </button>
         </div>
       ) : (
         <>
           <p className="text-secondary text-sm mb-4">{t('kyc_desc')}</p>
-          
+
+          {kycStatus === 'rejected' && (
+            <div className="bg-coral-400/10 border border-coral-400/30 rounded-2xl p-4 mb-4">
+              <p className="text-coral-400 text-xs">
+                {(user as any)?.kyc_rejection_reason || 'Your previous verification did not pass. Please check your details and try again.'}
+              </p>
+            </div>
+          )}
+
           <div className="bg-surface-elevated rounded-2xl p-4 mb-4">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-purple-400/20 rounded-xl flex items-center justify-center">
@@ -481,65 +623,62 @@ function KYCScreen() {
                 <p className="text-secondary text-xs">{t('bvn_required')}</p>
               </div>
             </div>
-            <input
-              type="text"
-              value={bvn}
-              onChange={(e) => setBvn(e.target.value.replace(/\D/g, '').slice(0, 11))}
+            <KeypadInput
+              value={form.bvn}
+              onChange={(next) => update('bvn', next)}
+              keypadTitle={t('bvn_label')}
               placeholder={t('bvn_placeholder')}
               maxLength={11}
-              className="w-full bg-surface-bg border border-surface-border rounded-xl px-4 py-3 text-primary placeholder:text-muted focus:border-purple-400 focus:outline-none"
-            />
-          </div>
-          
-          <div className="bg-surface-elevated rounded-2xl p-4 mb-4">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-teal-400/20 rounded-xl flex items-center justify-center">
-                <span className="text-teal-400 text-lg">🪪</span>
-              </div>
-              <div>
-                <p className="text-primary text-sm font-medium">{t('nin_label')}</p>
-                <p className="text-secondary text-xs">{t('nin_optional')}</p>
-              </div>
-            </div>
-            <input
-              type="text"
-              value={nin}
-              onChange={(e) => setNin(e.target.value.replace(/\D/g, '').slice(0, 11))}
-              placeholder={t('nin_placeholder')}
-              maxLength={11}
-              className="w-full bg-surface-bg border border-surface-border rounded-xl px-4 py-3 text-primary placeholder:text-muted focus:border-purple-400 focus:outline-none"
+              className={inputClass}
             />
           </div>
 
           <div className="bg-surface-elevated rounded-2xl p-4 mb-4">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-purple-400/20 rounded-xl flex items-center justify-center">
-                <span className="text-purple-400 text-lg">🏦</span>
+            <p className="text-primary text-sm font-medium mb-3">Personal details</p>
+            <div className="space-y-3">
+              <div>
+                <label className="text-secondary text-xs mb-1.5 block">Date of birth</label>
+                <input type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} className={inputClass} />
               </div>
               <div>
-                <p className="text-primary text-sm font-medium">{t('bank_linked_label')}</p>
-                <p className="text-secondary text-xs">{t('bank_linked_desc')}</p>
+                <label className="text-secondary text-xs mb-1.5 block">Gender</label>
+                <SelectField
+                  value={form.gender}
+                  onChange={(next) => update('gender', next)}
+                  title="Select gender"
+                  options={[
+                    { value: 'female', label: 'Female' },
+                    { value: 'male', label: 'Male' },
+                    { value: 'other', label: 'Other' },
+                  ]}
+                  className={inputClass}
+                />
               </div>
             </div>
+          </div>
+
+          <div className="bg-surface-elevated rounded-2xl p-4 mb-4">
+            <p className="text-primary text-sm font-medium mb-3">Residential address</p>
             <div className="space-y-3">
-              <BankPicker
-                banks={banks}
-                loading={banksLoading}
-                selectedCode={kycBankCode}
-                onSelect={(b) => setKycBankCode(b.code)}
-              />
-              <input
-                type="text"
-                value={kycAccount}
-                onChange={(e) => setKycAccount(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                placeholder={t('account_number_placeholder')}
-                inputMode="numeric"
-                maxLength={10}
-                className="w-full bg-surface-bg border border-surface-border rounded-xl px-4 py-3 text-primary placeholder:text-muted focus:border-purple-400 focus:outline-none"
-              />
+              <input value={form.address_line_1} onChange={(e) => update('address_line_1', e.target.value)} placeholder="Street address" className={inputClass} />
+              <input value={form.address_line_2} onChange={(e) => update('address_line_2', e.target.value)} placeholder="Apartment, suite (optional)" className={inputClass} />
+              <div className="grid grid-cols-2 gap-3">
+                <input value={form.city} onChange={(e) => update('city', e.target.value)} placeholder="City" className={inputClass} />
+                <input value={form.state} onChange={(e) => update('state', e.target.value)} placeholder="State" className={inputClass} />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <KeypadInput value={form.postal_code} onChange={(next) => update('postal_code', next)} keypadTitle="Postal code" placeholder="Postal code" maxLength={10} className={inputClass} />
+                <SelectField
+                  value={form.country}
+                  onChange={(next) => update('country', next)}
+                  title="Country"
+                  options={[{ value: 'NG', label: 'Nigeria' }]}
+                  className={inputClass}
+                />
+              </div>
             </div>
           </div>
-          
+
           <div className="bg-surface-elevated rounded-2xl p-4 mb-4">
             <h4 className="text-primary text-sm font-medium mb-2">{t('why_verify')}</h4>
             <ul className="text-secondary text-xs space-y-2">
@@ -557,10 +696,10 @@ function KYCScreen() {
               </li>
             </ul>
           </div>
-          
+
           <button
             onClick={handleSubmitKYC}
-            disabled={loading || bvn.length !== 11}
+            disabled={loading}
             className="w-full bg-purple-400 disabled:opacity-50 text-white font-semibold rounded-2xl py-4"
           >
             {loading ? t('saving') : t('submit_verification')}
@@ -692,7 +831,7 @@ function LinkedBankAccountScreen() {
       </div>
       <div className="px-4 space-y-3 mt-2">
         {accounts.map((account) => (
-          <div key={account.id} className="bg-surface-elevated rounded-2xl p-4 border border-surface-border">
+          <div key={account.id} className="bg-surface-elevated rounded-2xl p-4 card-soft-sm">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3 min-w-0">
                 <BankLogo code={account.bank_code} name={account.bank_name} size={38} />
@@ -736,16 +875,19 @@ function LinkedBankAccountScreen() {
       </button>
 
       {showAdd && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setShowAdd(false)}>
+        <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={() => setShowAdd(false)}>
           <div
-            className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto"
+            className="bg-surface-card w-full rounded-t-3xl p-6 max-w-sm mx-auto max-h-[88vh] overflow-y-auto lg:max-w-md lg:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
-            <h3 className="text-neutral-900 text-lg font-semibold mb-4">{t('add_bank_account')}</h3>
+            <div className="flex items-center justify-between mb-5">
+              <div className="w-10 h-1 bg-surface-border rounded-full" />
+              <button onClick={() => setShowAdd(false)} className="w-8 h-8 -mr-2 flex items-center justify-center rounded-full bg-surface-elevated text-secondary text-sm" aria-label="Close">✕</button>
+            </div>
+            <h3 className="text-primary text-lg font-semibold mb-4">{t('add_bank_account')}</h3>
             <div className="space-y-3 mb-5">
               <div>
-                <label className="text-neutral-500 text-xs mb-1.5 block">{t('bank')}</label>
+                <label className="text-secondary text-xs mb-1.5 block">{t('bank')}</label>
                 <BankPicker
                   banks={banks}
                   loading={banksLoading}
@@ -754,35 +896,35 @@ function LinkedBankAccountScreen() {
                 />
               </div>
               <div>
-                <label className="text-neutral-500 text-xs mb-1.5 block">{t('bank_account_number')}</label>
-                <input
+                <label className="text-secondary text-xs mb-1.5 block">{t('bank_account_number')}</label>
+                <KeypadInput
                   value={newAccount}
-                  onChange={(e) => { setNewAccount(e.target.value.replace(/\D/g, '').slice(0, 10)); setVerified(null); setVerifyError(null); }}
+                  onChange={(next) => { setNewAccount(next); setVerified(null); setVerifyError(null); }}
+                  keypadTitle={t('bank_account_number')}
                   placeholder="Account number (10 digits)"
-                  inputMode="numeric"
                   maxLength={10}
-                  className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none"
+                  className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none"
                 />
               </div>
 
               {newAccount.length === 10 && selectedBankCode && (
                 verifying ? (
-                  <div className="p-3 bg-neutral-100 rounded-xl border border-neutral-200 flex items-center gap-2">
+                  <div className="p-3 bg-surface-elevated rounded-xl flex items-center gap-2">
                     <div className="w-4 h-4 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
-                    <span className="text-neutral-500 text-sm">{t('verifying')}…</span>
+                    <span className="text-secondary text-sm">{t('verifying')}…</span>
                   </div>
                 ) : verified ? (
-                  <div className="p-3 bg-teal-50 rounded-xl border border-teal-200 flex items-center gap-3">
+                  <div className="p-3 bg-teal-400/10 rounded-xl border border-teal-400/30 flex items-center gap-3">
                     <BankLogo code={verified.bank_code} name={verified.bank_name} size={32} />
                     <div className="min-w-0">
-                      <p className="text-neutral-500 text-[10px] uppercase tracking-wide">{verified.bank_name || t('bank')}</p>
-                      <p className="text-neutral-900 text-sm font-semibold truncate">{verified.account_name}</p>
+                      <p className="text-secondary text-[10px] uppercase tracking-wide">{verified.bank_name || t('bank')}</p>
+                      <p className="text-primary text-sm font-semibold truncate">{verified.account_name}</p>
                     </div>
-                    <span className="ml-auto text-teal-600 text-xs font-medium shrink-0">✓ {t('verified_label')}</span>
+                    <span className="ml-auto text-teal-600 dark:text-teal-300 text-xs font-medium shrink-0">✓ {t('verified_label')}</span>
                   </div>
                 ) : verifyError ? (
-                  <div className="p-3 bg-red-50 rounded-xl border border-red-200">
-                    <p className="text-red-600 text-xs">{verifyError}</p>
+                  <div className="p-3 bg-red-400/10 rounded-xl border border-red-400/30">
+                    <p className="text-red-500 dark:text-red-300 text-xs">{verifyError}</p>
                   </div>
                 ) : null
               )}
@@ -842,7 +984,7 @@ function LanguageSettingsScreen() {
             className={`w-full flex items-center gap-3 p-4 rounded-2xl border-2 transition-all ${
               selectedLanguage === l.id
                 ? 'border-purple-400 bg-purple-400/10'
-                : 'border-surface-border hover:border-surface-elevated'
+                : 'border-transparent surface-card card-soft-sm'
             }`}
           >
             <span className="text-2xl">{l.emoji}</span>
@@ -911,26 +1053,29 @@ function ChangePINScreen() {
     <div className="px-4 py-4">
       <p className="text-secondary text-sm mb-4">{t('change_pin_desc')}</p>
       <div className="space-y-3 mb-6">
-        <input
+        <KeypadInput
           type="password"
           value={currentPIN}
-          onChange={(e) => setCurrentPIN(e.target.value)}
+          onChange={setCurrentPIN}
+          keypadTitle={t('current_pin')}
           placeholder={t('current_pin')}
           maxLength={6}
           className="w-full bg-surface-elevated border border-surface-border rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted text-center text-2xl tracking-widest focus:border-purple-400 focus:outline-none"
         />
-        <input
+        <KeypadInput
           type="password"
           value={newPIN}
-          onChange={(e) => setNewPIN(e.target.value)}
+          onChange={setNewPIN}
+          keypadTitle={t('new_pin')}
           placeholder={t('new_pin')}
           maxLength={6}
           className="w-full bg-surface-elevated border border-surface-border rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted text-center text-2xl tracking-widest focus:border-purple-400 focus:outline-none"
         />
-        <input
+        <KeypadInput
           type="password"
           value={confirmPIN}
-          onChange={(e) => setConfirmPIN(e.target.value)}
+          onChange={setConfirmPIN}
+          keypadTitle={t('confirm_pin')}
           placeholder={t('confirm_pin')}
           maxLength={6}
           className="w-full bg-surface-elevated border border-surface-border rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted text-center text-2xl tracking-widest focus:border-purple-400 focus:outline-none"
@@ -1044,7 +1189,7 @@ function TwoFactorScreen() {
           )}
 
           <div className="space-y-3 mb-4">
-            <input type="number" value={disableCode} onChange={(e) => setDisableCode(e.target.value)} placeholder={t('authenticator_or_recovery')} maxLength={16}
+            <KeypadInput value={disableCode} onChange={setDisableCode} keypadTitle={t('authenticator_or_recovery')} placeholder={t('authenticator_or_recovery')} maxLength={16}
               className="w-full bg-surface-elevated border border-surface-border rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:border-purple-400 focus:outline-none" />
             <button onClick={disable} disabled={saving}
               className="w-full text-coral-400 font-semibold rounded-2xl py-3 border border-coral-400/30 hover:bg-coral-400/5 disabled:opacity-50">
@@ -1069,7 +1214,7 @@ function TwoFactorScreen() {
               </div>
               <div className="space-y-3 mb-4">
                 <p className="text-primary text-sm font-semibold">{t('enter_6_digit_code')}</p>
-                <input type="number" value={verifyCode} onChange={(e) => setVerifyCode(e.target.value)} placeholder="000000" maxLength={6}
+                <KeypadInput value={verifyCode} onChange={setVerifyCode} keypadTitle={t('enter_6_digit_code')} placeholder="000000" maxLength={6}
                   className="w-full bg-surface-elevated border border-surface-border rounded-2xl px-4 py-3.5 text-primary text-2xl font-bold tracking-widest text-center focus:border-purple-400 focus:outline-none placeholder:text-muted" />
                 <button onClick={enable} disabled={saving}
                   className="w-full bg-purple-400 disabled:opacity-50 text-white font-semibold rounded-2xl py-3">

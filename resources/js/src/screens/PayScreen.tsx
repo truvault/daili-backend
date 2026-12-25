@@ -1,14 +1,16 @@
 // ============================================================
 // src/screens/PayScreen.tsx
-// "Pay / Send" — outbound money movement via Monnify disbursement.
+// "Pay / Send" — outbound money movement via Anchor.
 //   pick bank → resolve beneficiary → amount + note → PIN → send.
 // Independent from Scan (inbound collection).
 // ============================================================
 import React, { useEffect, useState } from 'react'
 import { walletApi, type Bank, type ResolvedAccount } from '../services/api'
-import { formatNaira, sanitizeDecimalInput } from '../utils/format'
+import { formatNaira } from '../utils/format'
 import toast from 'react-hot-toast'
 import { BankPicker } from '../components/bank/BankPicker'
+import SavingsSheet from '../components/SavingsSheet'
+import KeypadInput from '../components/ui/KeypadInput'
 
 type Step = 'beneficiary' | 'amount' | 'pin'
 
@@ -20,6 +22,7 @@ interface Beneficiary {
 }
 
 export default function PayScreen() {
+  const [mode, setMode] = useState<'bank' | 'daili'>('bank')
   const [banks, setBanks] = useState<Bank[]>([])
   const [banksLoading, setBanksLoading] = useState(true)
   const [step, setStep] = useState<Step>('beneficiary')
@@ -89,15 +92,113 @@ export default function PayScreen() {
   }
 
   return (
-    <div className="pb-6 px-4">
-      <div className="flex items-center justify-between pt-4">
-        <h1 className="text-xl font-semibold text-primary">Pay / Send</h1>
+    <div className="pb-6 px-4 lg:mx-auto lg:max-w-6xl lg:px-8 lg:pb-10 lg:pt-8 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-6">
+      <div className="lg:col-span-1">
+      <div className="flex items-center justify-between pt-4 lg:pt-0">
+        <h1 className="text-xl font-semibold text-primary lg:text-2xl">Pay / Send</h1>
         <button onClick={back} className={`text-sm font-medium text-purple-400 ${step === 'beneficiary' ? 'invisible' : ''}`}>Back</button>
       </div>
-      <p className="text-xs text-muted mb-5">Send money out instantly</p>
+      <p className="text-xs text-muted mb-4">Send money out instantly</p>
 
+      {/* Send target toggle: bank or Daili user */}
+      <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl surface-card card-soft-sm p-1">
+        {(['bank', 'daili'] as const).map((m) => (
+          <button
+            key={m}
+            onClick={() => setMode(m)}
+            className={`rounded-xl py-2.5 text-xs font-semibold transition ${
+              mode === m ? 'bg-purple-400 text-white' : 'text-secondary'
+            }`}
+          >
+            {m === 'bank' ? '🏦 Bank transfer' : '👤 Daili user'}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'bank' ? (
+        <BankFlowStep
+          step={step}
+          banks={banks}
+          banksLoading={banksLoading}
+          accountNumber={accountNumber}
+          setAccountNumber={setAccountNumber}
+          bankCode={bankCode}
+          setBankCode={setBankCode}
+          resolved={resolved}
+          amount={amount}
+          setAmount={setAmount}
+          pin={pin}
+          setPin={setPin}
+          loading={loading}
+          resolve={resolve}
+          confirmAmount={confirmAmount}
+          send={send}
+        />
+      ) : (
+        <SavingsSheet initialTab="send" onClose={() => setMode('bank')} />
+      )}
+      </div>
+
+      <aside className="hidden lg:sticky lg:top-6 lg:block lg:space-y-4">
+        <div className="rounded-3xl border border-surface-border bg-surface-card p-5 card-soft">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Transfer rails</p>
+          <p className="mt-2 text-sm font-semibold text-primary">Instant bank settlement</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">
+            Bank transfers are resolved before you confirm, so you always see the beneficiary name prior to authorising with your PIN.
+          </p>
+        </div>
+        <div className="rounded-3xl border border-surface-border bg-surface-card p-5 card-soft">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Before you send</p>
+          <ul className="mt-3 space-y-2.5 text-xs text-secondary">
+            <li className="flex items-start gap-2"><span className="text-teal-500">✓</span> Verify account number and bank</li>
+            <li className="flex items-start gap-2"><span className="text-teal-500">✓</span> Confirm the exact amount</li>
+            <li className="flex items-start gap-2"><span className="text-teal-500">✓</span> Keep your 6-digit PIN private</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  )
+}
+
+function BankFlowStep({
+  step,
+  banks,
+  banksLoading,
+  accountNumber,
+  setAccountNumber,
+  bankCode,
+  setBankCode,
+  resolved,
+  amount,
+  setAmount,
+  pin,
+  setPin,
+  loading,
+  resolve,
+  confirmAmount,
+  send,
+}: {
+  step: Step
+  banks: Bank[]
+  banksLoading: boolean
+  accountNumber: string
+  setAccountNumber: (v: string) => void
+  bankCode: string
+  setBankCode: (v: string) => void
+  resolved: ResolvedAccount | null
+  amount: string
+  setAmount: (v: string) => void
+  pin: string
+  setPin: (v: string) => void
+  loading: boolean
+  resolve: () => void
+  confirmAmount: () => void
+  send: () => void
+}) {
+  return (
+    <>
       {step === 'beneficiary' && (
-        <div className="rounded-2xl border surface-border surface-card p-4 space-y-3">
+        <div className="rounded-2xl surface-card card-soft p-4 space-y-3 lg:p-6">
           <div>
             <label className="text-xs uppercase tracking-wider text-muted">Beneficiary bank</label>
             <div className="mt-1">
@@ -112,12 +213,13 @@ export default function PayScreen() {
           </div>
           <div>
             <label className="text-xs uppercase tracking-wider text-muted">Account number</label>
-            <input
+            <KeypadInput
               value={accountNumber}
-              onChange={(e) => setAccountNumber(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
-              inputMode="numeric"
+              onChange={setAccountNumber}
+              maxLength={10}
+              keypadTitle="Account number"
               placeholder="0123456789"
-              className="w-full mt-1 rounded-xl border surface-border bg-transparent px-3 py-3 text-sm text-primary outline-none placeholder:text-muted"
+              className="w-full mt-1 rounded-xl bg-surface-elevated px-3 py-3 text-sm text-primary outline-none placeholder:text-muted"
             />
           </div>
           <button
@@ -131,22 +233,23 @@ export default function PayScreen() {
       )}
 
       {step === 'amount' && resolved && (
-        <div className="rounded-2xl border surface-border surface-card p-4">
+        <div className="rounded-2xl surface-card card-soft p-4 lg:p-6">
           <div className="flex items-center gap-3 pb-3 border-b surface-border mb-4">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-lg">🏦</span>
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-400/15 text-lg">🏦</span>
             <div>
               <p className="text-sm font-semibold text-primary">{resolved.account_name}</p>
               <p className="text-[11px] text-muted">{resolved.bank_name} · {resolved.account_number}</p>
             </div>
           </div>
           <label className="text-xs uppercase tracking-wider text-muted">Amount (₦)</label>
-          <div className="mt-1 flex items-center gap-2 rounded-xl border surface-border px-3 py-2">
+          <div className="mt-1 flex items-center gap-2 rounded-xl bg-surface-elevated px-3 py-2">
             <span className="font-semibold">₦</span>
-            <input
+            <KeypadInput
               value={amount}
-              onChange={(e) => setAmount(sanitizeDecimalInput(e.target.value))}
-              inputMode="decimal"
-              autoFocus
+              onChange={setAmount}
+              allowDecimal
+              maxLength={9}
+              keypadTitle="Amount"
               placeholder="0.00"
               className="flex-1 bg-transparent text-xl font-bold text-primary outline-none placeholder:text-muted"
             />
@@ -161,18 +264,18 @@ export default function PayScreen() {
       )}
 
       {step === 'pin' && resolved && (
-        <div className="rounded-2xl border surface-border surface-card p-5 text-center">
+        <div className="rounded-2xl surface-card card-soft p-5 text-center lg:p-7">
           <p className="text-2xl font-bold text-primary">{formatNaira(parseFloat(amount) || 0)}</p>
           <p className="text-xs text-muted mb-1">to {resolved.account_name}</p>
           <p className="text-sm font-semibold text-primary mb-4">Enter your PIN to confirm</p>
-          <input
+          <KeypadInput
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-            inputMode="numeric"
-            autoFocus
+            onChange={setPin}
+            maxLength={6}
+            keypadTitle="Enter 6-digit PIN"
             type="password"
             placeholder="••••••"
-            className="w-40 rounded-xl border surface-border bg-transparent px-3 py-3 text-center text-2xl font-bold tracking-widest text-primary outline-none placeholder:text-muted"
+            className="w-40 rounded-xl bg-surface-elevated px-3 py-3 text-center text-2xl font-bold tracking-widest text-primary outline-none placeholder:text-muted"
           />
           <button
             onClick={send}
@@ -183,6 +286,6 @@ export default function PayScreen() {
           </button>
         </div>
       )}
-    </div>
+    </>
   )
 }

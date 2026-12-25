@@ -7,6 +7,9 @@ use App\Models\InventoryLot;
 use App\Models\InventoryMovement;
 use App\Models\LedgerEntry;
 use App\Models\User;
+use App\Support\BusinessScope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -17,13 +20,13 @@ class InventoryService
     ) {}
 
     /**
-     * List a user's inventory items with stock value and low-stock flags.
+     * List inventory items with stock value and low-stock flags.
      *
-     * @return array{items: \Illuminate\Support\Collection, total_value_kobo: int, low_stock_count: int}
+     * @return array{items: Collection, total_value_kobo: int, low_stock_count: int}
      */
-    public function list(User $user): array
+    public function list(BusinessScope $scope): array
     {
-        $items = InventoryItem::where('user_id', $user->id)
+        $items = $this->itemQuery($scope)
             ->withCount('activeLots as lot_count')
             ->orderBy('name')
             ->get()
@@ -39,76 +42,105 @@ class InventoryService
         ];
     }
 
-    public function create(User $user, array $data): InventoryItem
+    public function present(InventoryItem $item): array
     {
+        $item->loadCount('activeLots as lot_count');
+
+        return $this->shape($item);
+    }
+
+    public function create(User $user, BusinessScope $scope, array $data): InventoryItem
+    {
+        $locationId = $this->requireLocation($scope);
         $unitCostKobo = isset($data['cost_price']) ? (int) round((float) $data['cost_price'] * 100) : 0;
         $quantity = (int) ($data['quantity'] ?? 0);
 
         $item = InventoryItem::create([
-            'user_id'               => $user->id,
-            'name'                  => $data['name'],
-            'unit'                  => $data['unit'] ?? null,
-            'cost_price_kobo'       => $unitCostKobo,
-            'sale_price_kobo'       => isset($data['sale_price']) ? (int) round((float) $data['sale_price'] * 100) : null,
-            'quantity'              => $quantity,
-            'low_stock_threshold'   => (int) ($data['low_stock_threshold'] ?? 5),
+            'user_id' => $user->id,
+            'business_id' => $scope->businessId,
+            'location_id' => $locationId,
+            'recorded_by_user_id' => $user->id,
+            'name' => $data['name'],
+            'unit' => $data['unit'] ?? null,
+            'cost_price_kobo' => $unitCostKobo,
+            'sale_price_kobo' => isset($data['sale_price']) ? (int) round((float) $data['sale_price'] * 100) : null,
+            'quantity' => $quantity,
+            'low_stock_threshold' => (int) ($data['low_stock_threshold'] ?? 5),
         ]);
 
-        $item->stock_ref = Str::slug($item->name) . '-' . substr($item->id, 0, 8);
-        $item->sku = $data['sku'] ?? ('SKU-' . strtoupper(substr(Str::slug($item->name), 0, 4)) . '-' . substr($item->id, 0, 8));
+        $item->stock_ref = Str::slug($item->name).'-'.substr($item->id, 0, 8);
+        $item->sku = $data['sku'] ?? ('SKU-'.strtoupper(substr(Str::slug($item->name), 0, 4)).'-'.substr($item->id, 0, 8));
         $item->save();
 
         // Opening stock becomes a lot so its cost is frozen and COGS is accurate.
         if ($quantity > 0 && $unitCostKobo > 0) {
             $lot = InventoryLot::create([
                 'item_id' => $item->id,
+                'business_id' => $scope->businessId,
+                'location_id' => $locationId,
+                'recorded_by_user_id' => $user->id,
                 'qty_remaining' => $quantity,
                 'unit_cost_kobo' => $unitCostKobo,
                 'purchased_at' => now(),
                 'note' => 'Opening stock',
             ]);
 
-            $entry = $this->bookPurchase($user, $item, $quantity, $unitCostKobo, 'Opening stock');
+            $entry = $this->bookPurchase($user, $scope, $item, $quantity, $unitCostKobo, 'Opening stock');
 
             InventoryMovement::create([
-                'item_id'         => $item->id,
-                'type'            => 'opening',
-                'qty_delta'       => $quantity,
-                'unit_cost_kobo'  => $unitCostKobo,
-                'balance_after'   => $quantity,
-                'lot_id'          => $lot->id,
+                'item_id' => $item->id,
+                'business_id' => $scope->businessId,
+                'location_id' => $locationId,
+                'recorded_by_user_id' => $user->id,
+                'type' => 'opening',
+                'qty_delta' => $quantity,
+                'unit_cost_kobo' => $unitCostKobo,
+                'balance_after' => $quantity,
+                'lot_id' => $lot->id,
                 'ledger_entry_id' => $entry->id,
-                'note'            => 'Opening stock',
+                'note' => 'Opening stock',
             ]);
         }
 
         return $item;
     }
 
-    public function update(User $user, string $id, array $data): InventoryItem
+    public function update(User $user, BusinessScope $scope, string $id, array $data): InventoryItem
     {
-        $item = InventoryItem::where('user_id', $user->id)->findOrFail($id);
+        $item = $this->itemQuery($scope)->findOrFail($id);
 
-        if (array_key_exists('name', $data)) $item->name = $data['name'];
-        if (array_key_exists('sku', $data)) $item->sku = $data['sku'];
-        if (array_key_exists('unit', $data)) $item->unit = $data['unit'];
-        if (array_key_exists('cost_price', $data)) $item->cost_price_kobo = (int) round((float) $data['cost_price'] * 100);
-        if (array_key_exists('sale_price', $data)) $item->sale_price_kobo = $data['sale_price'] !== '' && $data['sale_price'] !== null ? (int) round((float) $data['sale_price'] * 100) : null;
-        if (array_key_exists('low_stock_threshold', $data)) $item->low_stock_threshold = (int) $data['low_stock_threshold'];
+        if (array_key_exists('name', $data)) {
+            $item->name = $data['name'];
+        }
+        if (array_key_exists('sku', $data)) {
+            $item->sku = $data['sku'];
+        }
+        if (array_key_exists('unit', $data)) {
+            $item->unit = $data['unit'];
+        }
+        if (array_key_exists('cost_price', $data)) {
+            $item->cost_price_kobo = (int) round((float) $data['cost_price'] * 100);
+        }
+        if (array_key_exists('sale_price', $data)) {
+            $item->sale_price_kobo = $data['sale_price'] !== '' && $data['sale_price'] !== null ? (int) round((float) $data['sale_price'] * 100) : null;
+        }
+        if (array_key_exists('low_stock_threshold', $data)) {
+            $item->low_stock_threshold = (int) $data['low_stock_threshold'];
+        }
 
         $item->save();
 
         // Only sync quantity when explicit; otherwise lots govern quantity.
         if (array_key_exists('quantity', $data)) {
-            $this->syncQuantity($user, $item, (int) $data['quantity']);
+            $item = $this->syncQuantity($user, $scope, $item, (int) $data['quantity']);
         }
 
         return $item;
     }
 
-    public function destroy(User $user, string $id): void
+    public function destroy(BusinessScope $scope, string $id): void
     {
-        InventoryItem::where('user_id', $user->id)->findOrFail($id)->delete();
+        $this->itemQuery($scope)->findOrFail($id)->delete();
     }
 
     /**
@@ -117,20 +149,23 @@ class InventoryService
      * records the movements. The item's reference cost_price is left untouched
      * so historical lots keep their own frozen costs.
      */
-    public function restock(User $user, string $id, int $qty, ?float $costPrice = null): InventoryItem
+    public function restock(User $user, BusinessScope $scope, string $id, int $qty, ?float $costPrice = null): InventoryItem
     {
         if ($qty <= 0) {
             throw new \DomainException('Quantity must be greater than zero.', 422);
         }
 
-        return DB::transaction(function () use ($user, $id, $qty, $costPrice) {
-            $item = InventoryItem::where('user_id', $user->id)->lockForUpdate()->findOrFail($id);
+        return DB::transaction(function () use ($user, $scope, $id, $qty, $costPrice) {
+            $item = $this->itemQuery($scope)->lockForUpdate()->findOrFail($id);
 
             $unitCost = $costPrice !== null ? $costPrice : ($item->cost_price_kobo ?? 0) / 100;
             $unitCostKobo = (int) round($unitCost * 100);
 
             $lot = InventoryLot::create([
                 'item_id' => $item->id,
+                'business_id' => $scope->businessId,
+                'location_id' => $item->location_id,
+                'recorded_by_user_id' => $user->id,
                 'qty_remaining' => $qty,
                 'unit_cost_kobo' => $unitCostKobo,
                 'purchased_at' => now(),
@@ -140,17 +175,20 @@ class InventoryService
             $item->quantity += $qty;
             $item->save();
 
-            $entry = $this->bookPurchase($user, $item, $qty, $unitCostKobo, 'Restocked');
+            $entry = $this->bookPurchase($user, $scope, $item, $qty, $unitCostKobo, 'Restocked');
 
             InventoryMovement::create([
-                'item_id'         => $item->id,
-                'type'            => 'restock',
-                'qty_delta'       => $qty,
-                'unit_cost_kobo'  => $unitCostKobo,
-                'balance_after'   => $item->quantity,
-                'lot_id'          => $lot->id,
+                'item_id' => $item->id,
+                'business_id' => $scope->businessId,
+                'location_id' => $item->location_id,
+                'recorded_by_user_id' => $user->id,
+                'type' => 'restock',
+                'qty_delta' => $qty,
+                'unit_cost_kobo' => $unitCostKobo,
+                'balance_after' => $item->quantity,
+                'lot_id' => $lot->id,
                 'ledger_entry_id' => $entry->id,
-                'note'            => 'Restock purchase',
+                'note' => 'Restock purchase',
             ]);
 
             return $item;
@@ -163,14 +201,14 @@ class InventoryService
      * actual lot costs. Historical reports therefore never change when prices
      * change later.
      */
-    public function sell(User $user, string $id, int $qty, ?float $unitPrice = null, ?string $note = null): LedgerEntry
+    public function sell(User $user, BusinessScope $scope, string $id, int $qty, ?float $unitPrice = null, ?string $note = null): LedgerEntry
     {
         if ($qty <= 0) {
             throw new \DomainException('Quantity must be greater than zero.', 422);
         }
 
-        return DB::transaction(function () use ($user, $id, $qty, $unitPrice, $note) {
-            $item = InventoryItem::where('user_id', $user->id)->lockForUpdate()->findOrFail($id);
+        return DB::transaction(function () use ($user, $scope, $id, $qty, $unitPrice, $note) {
+            $item = $this->itemQuery($scope)->lockForUpdate()->findOrFail($id);
 
             if ($item->quantity < $qty) {
                 throw new \DomainException("Insufficient stock for '{$item->name}'. Available: {$item->quantity}.", 422);
@@ -195,7 +233,9 @@ class InventoryService
             $lotConsumption = [];
 
             foreach ($lots as $lot) {
-                if ($remaining <= 0) break;
+                if ($remaining <= 0) {
+                    break;
+                }
                 $take = min($lot->qty_remaining, $remaining);
                 $cogsKobo += $take * $lot->unit_cost_kobo;
                 $lotConsumption[] = [
@@ -213,18 +253,21 @@ class InventoryService
             $item->save();
 
             $entry = LedgerEntry::create([
-                'user_id'         => $user->id,
-                'type'            => 'sale',
-                'entry_type'      => 'sale',
-                'label'           => $item->name,
-                'amount_kobo'     => $qty * $priceKobo,
-                'cost_kobo'       => (int) $cogsKobo,
-                'quantity'        => $qty,
+                'user_id' => $user->id,
+                'business_id' => $scope->businessId,
+                'location_id' => $item->location_id,
+                'recorded_by_user_id' => $user->id,
+                'type' => 'sale',
+                'entry_type' => 'sale',
+                'label' => $item->name,
+                'amount_kobo' => $qty * $priceKobo,
+                'cost_kobo' => (int) $cogsKobo,
+                'quantity' => $qty,
                 'unit_price_kobo' => $priceKobo,
-                'stock_ref'       => $item->stock_ref,
-                'category'        => 'sale',
-                'entry_date'      => now(),
-                'note'            => $note ?? 'Inventory sale',
+                'stock_ref' => $item->stock_ref,
+                'category' => 'sale',
+                'entry_date' => now(),
+                'note' => $note ?? 'Inventory sale',
             ]);
 
             foreach ($lotConsumption as $c) {
@@ -233,15 +276,18 @@ class InventoryService
                 $lot->save();
 
                 InventoryMovement::create([
-                    'item_id'         => $item->id,
-                    'type'            => 'sale',
-                    'qty_delta'       => -$c['qty'],
-                    'unit_cost_kobo'  => $lot->unit_cost_kobo,
+                    'item_id' => $item->id,
+                    'business_id' => $scope->businessId,
+                    'location_id' => $item->location_id,
+                    'recorded_by_user_id' => $user->id,
+                    'type' => 'sale',
+                    'qty_delta' => -$c['qty'],
+                    'unit_cost_kobo' => $lot->unit_cost_kobo,
                     'unit_price_kobo' => $priceKobo,
-                    'balance_after'   => $item->quantity,
-                    'lot_id'          => $lot->id,
+                    'balance_after' => $item->quantity,
+                    'lot_id' => $lot->id,
                     'ledger_entry_id' => $entry->id,
-                    'note'            => 'Inventory sale',
+                    'note' => 'Inventory sale',
                 ]);
             }
 
@@ -255,14 +301,14 @@ class InventoryService
      * Adjust stock level (write-ons/write-offs). Records an adjustment/stock_out
      * movement and updates lots.
      */
-    public function adjust(User $user, string $id, int $newQuantity, ?string $note = null): InventoryItem
+    public function adjust(User $user, BusinessScope $scope, string $id, int $newQuantity, ?string $note = null): InventoryItem
     {
         if ($newQuantity < 0) {
             throw new \DomainException('Quantity cannot be negative.', 422);
         }
 
-        return DB::transaction(function () use ($user, $id, $newQuantity, $note) {
-            $item = InventoryItem::where('user_id', $user->id)->lockForUpdate()->findOrFail($id);
+        return DB::transaction(function () use ($user, $scope, $id, $newQuantity, $note) {
+            $item = $this->itemQuery($scope)->lockForUpdate()->findOrFail($id);
 
             $delta = $newQuantity - $item->quantity;
 
@@ -280,6 +326,9 @@ class InventoryService
                 } else {
                     $lot = InventoryLot::create([
                         'item_id' => $item->id,
+                        'business_id' => $scope->businessId,
+                        'location_id' => $item->location_id,
+                        'recorded_by_user_id' => $user->id,
                         'qty_remaining' => $delta,
                         'unit_cost_kobo' => $unitCostKobo,
                         'purchased_at' => now(),
@@ -296,7 +345,9 @@ class InventoryService
                     ->get();
                 $remaining = -$delta;
                 foreach ($lots as $lot) {
-                    if ($remaining <= 0) break;
+                    if ($remaining <= 0) {
+                        break;
+                    }
                     $take = min($lot->qty_remaining, $remaining);
                     $lot->qty_remaining -= $take;
                     $lot->save();
@@ -311,14 +362,18 @@ class InventoryService
             $item->save();
 
             InventoryMovement::create([
-                'item_id'        => $item->id,
-                'type'           => $type,
-                'qty_delta'      => $delta,
-                'balance_after'  => $item->quantity,
-                'note'           => $note ?? ($type === 'stock_out' ? 'Stock write-off' : 'Stock adjustment'),
+                'item_id' => $item->id,
+                'business_id' => $scope->businessId,
+                'location_id' => $item->location_id,
+                'recorded_by_user_id' => $user->id,
+                'type' => $type,
+                'qty_delta' => $delta,
+                'balance_after' => $item->quantity,
+                'note' => $note ?? ($type === 'stock_out' ? 'Stock write-off' : 'Stock adjustment'),
             ]);
 
             $this->notifyLowStock($user, $item);
+
             return $item;
         });
     }
@@ -326,23 +381,23 @@ class InventoryService
     /**
      * FIFO lots (cost history) + movements for reporting.
      */
-    public function lots(User $user, string $id): array
+    public function lots(BusinessScope $scope, string $id): array
     {
-        $item = InventoryItem::where('user_id', $user->id)->findOrFail($id);
+        $item = $this->itemQuery($scope)->findOrFail($id);
 
         $lots = InventoryLot::where('item_id', $item->id)
             ->orderByDesc('purchased_at')
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (InventoryLot $l) => [
-                'id'             => $l->id,
-                'qty_remaining'  => $l->qty_remaining,
-                'qty_original'   => $l->originalQuantity(),
+                'id' => $l->id,
+                'qty_remaining' => $l->qty_remaining,
+                'qty_original' => $l->originalQuantity(),
                 'unit_cost_kobo' => $l->unit_cost_kobo,
-                'unit_cost'      => $l->unit_cost,
-                'purchased_at'   => $l->purchased_at?->toIso8601String(),
-                'note'           => $l->note,
-                'value_kobo'     => (int) $l->qty_remaining * $l->unit_cost_kobo,
+                'unit_cost' => $l->unit_cost,
+                'purchased_at' => $l->purchased_at?->toIso8601String(),
+                'note' => $l->note,
+                'value_kobo' => (int) $l->qty_remaining * $l->unit_cost_kobo,
             ]);
 
         $movements = InventoryMovement::where('item_id', $item->id)
@@ -350,15 +405,15 @@ class InventoryService
             ->limit(100)
             ->get()
             ->map(fn (InventoryMovement $m) => [
-                'id'             => $m->id,
-                'type'           => $m->type,
-                'qty_delta'      => $m->qty_delta,
-                'balance_after'  => $m->balance_after,
+                'id' => $m->id,
+                'type' => $m->type,
+                'qty_delta' => $m->qty_delta,
+                'balance_after' => $m->balance_after,
                 'unit_cost_kobo' => $m->unit_cost_kobo,
-                'unit_price_kobo'=> $m->unit_price_kobo,
-                'lot_id'         => $m->lot_id,
-                'note'           => $m->note,
-                'created_at'     => $m->created_at?->toIso8601String(),
+                'unit_price_kobo' => $m->unit_price_kobo,
+                'lot_id' => $m->lot_id,
+                'note' => $m->note,
+                'created_at' => $m->created_at?->toIso8601String(),
             ]);
 
         return [
@@ -368,21 +423,24 @@ class InventoryService
         ];
     }
 
-    private function bookPurchase(User $user, InventoryItem $item, int $qty, int $unitCostKobo, string $label): LedgerEntry
+    private function bookPurchase(User $user, BusinessScope $scope, InventoryItem $item, int $qty, int $unitCostKobo, string $label): LedgerEntry
     {
         return LedgerEntry::create([
-            'user_id'      => $user->id,
-            'type'         => 'stock',
-            'entry_type'   => 'stock',
-            'label'        => $item->name,
-            'amount_kobo'  => (int) ($qty * $unitCostKobo),
-            'cost_kobo'    => (int) ($qty * $unitCostKobo),
-            'quantity'     => $qty,
+            'user_id' => $user->id,
+            'business_id' => $scope->businessId,
+            'location_id' => $item->location_id,
+            'recorded_by_user_id' => $user->id,
+            'type' => 'stock',
+            'entry_type' => 'stock',
+            'label' => $item->name,
+            'amount_kobo' => (int) ($qty * $unitCostKobo),
+            'cost_kobo' => (int) ($qty * $unitCostKobo),
+            'quantity' => $qty,
             'unit_price_kobo' => $unitCostKobo,
-            'stock_ref'    => $item->stock_ref,
-            'category'     => 'stock',
-            'entry_date'   => now(),
-            'note'         => $label,
+            'stock_ref' => $item->stock_ref,
+            'category' => 'stock',
+            'entry_date' => now(),
+            'note' => $label,
         ]);
     }
 
@@ -390,9 +448,9 @@ class InventoryService
      * Sync the stored quantity column to the requested target (used when the
      * frontend sets quantity directly via edit).
      */
-    private function syncQuantity(User $user, InventoryItem $item, int $target): void
+    private function syncQuantity(User $user, BusinessScope $scope, InventoryItem $item, int $target): InventoryItem
     {
-        $this->adjust($user, $item->id, $target, 'Quantity set in edit');
+        return $this->adjust($user, $scope, $item->id, $target, 'Quantity set in edit');
     }
 
     private function notifyLowStock(User $user, InventoryItem $item): void
@@ -416,23 +474,39 @@ class InventoryService
         }
     }
 
+    private function itemQuery(BusinessScope $scope): Builder
+    {
+        return $scope->applyTo(InventoryItem::query());
+    }
+
+    private function requireLocation(BusinessScope $scope): string
+    {
+        if (! $scope->locationId || $scope->appliesToAllLocations()) {
+            throw new \DomainException('Select a location before managing inventory.', 422);
+        }
+
+        return $scope->locationId;
+    }
+
     private function shape(InventoryItem $i): array
     {
         return [
-            'id'                   => $i->id,
-            'name'                 => $i->name,
-            'sku'                  => $i->sku,
-            'unit'                 => $i->unit,
-            'cost_price'           => $i->cost_price,
-            'cost_price_kobo'      => $i->cost_price_kobo,
-            'sale_price'           => $i->sale_price,
-            'sale_price_kobo'      => $i->sale_price_kobo,
-            'quantity'             => $i->quantity,
-            'low_stock_threshold'  => $i->low_stock_threshold,
-            'stock_ref'            => $i->stock_ref,
-            'stock_value_kobo'     => $i->stock_value_kobo,
-            'lot_count'            => $i->lot_count ?? $i->activeLots()->count(),
-            'is_low_stock'         => $i->isLowStock(),
+            'id' => $i->id,
+            'business_id' => $i->business_id,
+            'location_id' => $i->location_id,
+            'name' => $i->name,
+            'sku' => $i->sku,
+            'unit' => $i->unit,
+            'cost_price' => $i->cost_price,
+            'cost_price_kobo' => $i->cost_price_kobo,
+            'sale_price' => $i->sale_price,
+            'sale_price_kobo' => $i->sale_price_kobo,
+            'quantity' => $i->quantity,
+            'low_stock_threshold' => $i->low_stock_threshold,
+            'stock_ref' => $i->stock_ref,
+            'stock_value_kobo' => $i->stock_value_kobo,
+            'lot_count' => $i->lot_count ?? $i->activeLots()->count(),
+            'is_low_stock' => $i->isLowStock(),
         ];
     }
 }

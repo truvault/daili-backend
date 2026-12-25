@@ -6,13 +6,14 @@
 // a modal so the page stays clean.
 // ============================================================
 import React, { useEffect, useMemo, useState } from 'react'
-import { transactionsApi, businessApi, type LedgerEntry, type Transaction } from '../services/api'
-import { formatNaira, koboToNaira, timeAgo } from '../utils/format'
+import { dashboardApi, type ActivityItem } from '../services/api'
+import { formatDateTime, formatNaira, koboToNaira } from '../utils/format'
 import { FeatureGlyph } from '../components/FeatureGlyph'
+import { FeaturePage } from '../components/layout/FeaturePage'
 import toast from 'react-hot-toast'
 
 type Direction = 'all' | 'in' | 'out'
-type Category = 'all' | 'savings' | 'sale' | 'expense' | 'stock' | 'withdrawal'
+type Category = 'all' | 'banking' | 'savings' | 'sale' | 'expense' | 'stock' | 'withdrawal' | 'credit'
 type Range = 'all' | 'today' | 'week' | 'month'
 
 interface Row {
@@ -20,9 +21,9 @@ interface Row {
   at: string
   title: string
   note?: string | null
-  kind: 'savings' | 'sale' | 'expense' | 'stock' | 'withdrawal'
+  kind: Category
   amount_kobo: number
-  direction: 'in' | 'out'
+  direction: 'in' | 'out' | 'neutral'
 }
 
 export default function ActivityScreen() {
@@ -33,45 +34,24 @@ export default function ActivityScreen() {
   const [direction, setDirection] = useState<Direction>('all')
   const [category, setCategory] = useState<Category>('all')
   const [range, setRange] = useState<Range>('all')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const [tx, ledger] = await Promise.allSettled([
-          transactionsApi.list(),
-          businessApi.ledger.list({ all: true }),
-        ])
+        const feed = await dashboardApi.recentActivity(100)
         if (cancelled) return
-        const merged: Row[] = []
-        if (tx.status === 'fulfilled') {
-          ;(tx.value.data.transactions || []).forEach((t: Transaction) => {
-            const isOut = t.type === 'withdrawal'
-            merged.push({
-              id: t.id,
-              at: t.created_at,
-              title: t.description || labelForSavings(t.type),
-              note: t.reference,
-              kind: isOut ? 'withdrawal' : 'savings',
-              amount_kobo: t.amount_kobo,
-              direction: isOut ? 'out' : 'in',
-            })
-          })
-        }
-        if (ledger.status === 'fulfilled') {
-          ;(ledger.value.data.entries || []).forEach((e: LedgerEntry) => {
-            const dir = e.type === 'expense' ? 'out' : 'in'
-            merged.push({
-              id: e.id,
-              at: e.entry_date,
-              title: e.label,
-              note: e.note,
-              kind: e.type,
-              amount_kobo: e.amount_kobo,
-              direction: dir,
-            })
-          })
-        }
+        const merged: Row[] = (feed.data.activities || []).map((a: ActivityItem) => ({
+          id: a.id,
+          at: a.created_at,
+          title: a.title,
+          note: a.subtitle || a.origin,
+          kind: categoryFor(a),
+          amount_kobo: a.amount_kobo,
+          direction: a.direction,
+        }))
         merged.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
         setRows(merged.slice(0, 300))
       } catch {
@@ -86,6 +66,8 @@ export default function ActivityScreen() {
   const shown = useMemo(() => {
     const now = new Date()
     const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    const fromMs = fromDate ? startOf(new Date(fromDate + 'T00:00:00')) : null
+    const toMs = toDate ? startOf(new Date(toDate + 'T00:00:00')) + 86400000 : null
     return rows.filter((r) => {
       if (direction !== 'all' && r.direction !== direction) return false
       if (category !== 'all' && r.kind !== category) return false
@@ -95,25 +77,32 @@ export default function ActivityScreen() {
         if (range === 'week') { if (at < startOf(now) - 7 * 86400000) return false }
         if (range === 'month') { if (at < startOf(now) - 30 * 86400000) return false }
       }
+      const at = new Date(r.at).getTime()
+      if (fromMs !== null && at < fromMs) return false
+      if (toMs !== null && at >= toMs) return false
       return true
     })
-  }, [rows, direction, category, range])
+  }, [rows, direction, category, range, fromDate, toDate])
 
   const totals = useMemo(() => {
     let inSum = 0, outSum = 0
-    for (const r of shown) { if (r.direction === 'in') inSum += r.amount_kobo; else outSum += r.amount_kobo }
+    for (const r of shown) {
+      if (r.direction === 'in') inSum += r.amount_kobo
+      else if (r.direction === 'out') outSum += r.amount_kobo
+    }
     return { inSum, outSum, net: inSum - outSum }
   }, [shown])
 
   const exportCSV = () => {
     try {
-      const header = ['Date', 'Type', 'Description', 'Amount (₦)', 'Direction']
+      const header = ['Date', 'Category', 'Activity', 'Details', 'Amount (₦)', 'Direction']
       const lines = shown.map((r) => [
         new Date(r.at).toLocaleString('en-NG'),
-        r.kind,
-        (r.title || '') + (r.note ? ` (${r.note})` : ''),
+        categoryLabel(r.kind),
+        r.title || '',
+        r.note || '',
         koboToNaira(r.amount_kobo).toFixed(2),
-        r.direction,
+        r.direction === 'neutral' ? 'Transfer' : r.direction,
       ])
       const csv = [header, ...lines].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -129,17 +118,18 @@ export default function ActivityScreen() {
     }
   }
 
-  const activeFilterCount = (direction !== 'all' ? 1 : 0) + (category !== 'all' ? 1 : 0) + (range !== 'all' ? 1 : 0)
+  const activeFilterCount = (direction !== 'all' ? 1 : 0) + (category !== 'all' ? 1 : 0) + (range !== 'all' ? 1 : 0) + (fromDate || toDate ? 1 : 0)
 
   return (
-    <div className="pb-6 px-4">
-      <div className="flex items-center justify-between pt-4 mb-1">
-        <h1 className="text-xl font-semibold text-primary">History</h1>
-        <div className="flex items-center gap-2">
+    <FeaturePage
+      feature="history"
+      title="History"
+      headerRight={
+        <div className="flex items-center gap-1.5">
           {shown.length > 0 && (
             <button
               onClick={exportCSV}
-              className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl surface-card border surface-border text-secondary active:bg-surface-hover transition"
+              className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 text-white active:bg-white/20 transition"
             >
               <FeatureGlyph name="export" size={14} />
               Export
@@ -147,7 +137,7 @@ export default function ActivityScreen() {
           )}
           <button
             onClick={() => setShowFilter(true)}
-            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition ${activeFilterCount > 0 ? 'bg-purple-400 text-white border-purple-400' : 'surface-card text-secondary border-surface-border'}`}
+            className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-xl border transition ${activeFilterCount > 0 ? 'bg-white text-purple-700 border-white' : 'bg-white/10 border-white/15 text-white active:bg-white/20'}`}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M3 5h18M6 12h12M10 19h4" />
@@ -155,20 +145,20 @@ export default function ActivityScreen() {
             Filter{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
           </button>
         </div>
-      </div>
-      <p className="text-xs text-muted mb-4">All your money & business movements in one place</p>
-
+      }
+    >
+      <div className="px-4 pt-4 pb-6 lg:mx-auto lg:max-w-6xl lg:px-8 lg:pt-6 lg:pb-10">
       {/* Balance summary */}
-      <div className="grid grid-cols-3 gap-2 mb-4">
-        <div className="surface-card rounded-2xl p-3 border surface-border">
+      <div className="grid grid-cols-3 gap-2 mb-4 lg:gap-3 lg:mb-6">
+        <div className="surface-card rounded-2xl p-3 lg:rounded-3xl card-soft-sm">
           <p className="text-[10px] text-muted uppercase tracking-wider">Money in</p>
           <p className="text-sm font-bold text-emerald-600">{formatNaira(koboToNaira(totals.inSum))}</p>
         </div>
-        <div className="surface-card rounded-2xl p-3 border surface-border">
+        <div className="surface-card rounded-2xl p-3 lg:rounded-3xl card-soft-sm">
           <p className="text-[10px] text-muted uppercase tracking-wider">Money out</p>
           <p className="text-sm font-bold text-rose-500">{formatNaira(koboToNaira(totals.outSum))}</p>
         </div>
-        <div className="surface-card rounded-2xl p-3 border surface-border">
+        <div className="surface-card rounded-2xl p-3 lg:rounded-3xl card-soft-sm">
           <p className="text-[10px] text-muted uppercase tracking-wider">Net</p>
           <p className={`text-sm font-bold ${totals.net >= 0 ? 'text-purple-600' : 'text-rose-500'}`}>{formatNaira(koboToNaira(totals.net))}</p>
         </div>
@@ -179,18 +169,28 @@ export default function ActivityScreen() {
       ) : shown.length === 0 ? (
         <div className="text-center py-16 text-muted">{rows.length === 0 ? 'No activity yet' : 'No activity matches your filters'}</div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border surface-border surface-card divide-y surface-border">
+        <div className="overflow-hidden rounded-2xl surface-card card-soft lg:rounded-3xl">
+          <div className="hidden border-b border-surface-border bg-surface-elevated/50 px-5 py-3 text-[10px] font-semibold uppercase tracking-wider text-muted lg:grid lg:grid-cols-[40px_minmax(0,1fr)_130px_140px_18px] lg:items-center lg:gap-3">
+            <span />
+            <span>Description</span>
+            <span>Type</span>
+            <span className="text-right">Date</span>
+            <span className="text-right">Amount</span>
+          </div>
           {shown.map((r) => (
-            <div key={r.id} className="flex items-center gap-3 px-4 py-3">
-              <span className={`flex h-9 w-9 items-center justify-center rounded-full text-base ${r.kind === 'expense' || r.kind === 'withdrawal' ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+            <div key={r.id} className="flex items-center gap-3 border-b border-surface-border/60 px-4 py-3 last:border-b-0 lg:grid lg:grid-cols-[40px_minmax(0,1fr)_130px_140px_18px] lg:items-center lg:gap-3 lg:px-5 lg:py-3.5">
+              <span className={`flex h-9 w-9 items-center justify-center rounded-full text-base ${r.direction === 'out' ? 'bg-rose-400/15' : r.direction === 'in' ? 'bg-emerald-400/15' : 'bg-purple-500/10'}`}>
                 {iconFor(r.kind)}
               </span>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-primary truncate">{r.title}</p>
-                <p className="text-[10px] text-muted capitalize">{r.kind} · {timeAgo(r.at)}</p>
+                {r.note && <p className="text-[10px] text-muted truncate">{r.note}</p>}
+                <p className="text-[10px] text-muted lg:hidden">{categoryLabel(r.kind)} · {formatDateTime(r.at)}</p>
               </div>
-              <p className={`text-sm font-bold ${r.direction === 'out' ? 'text-rose-500' : 'text-emerald-600'}`}>
-                {r.direction === 'out' ? '−' : '+'}{formatNaira(koboToNaira(r.amount_kobo))}
+              <span className="hidden text-xs font-medium text-secondary lg:block">{categoryLabel(r.kind)}</span>
+              <p className="hidden text-right text-xs text-muted lg:block">{formatDateTime(r.at)}</p>
+              <p className={`text-sm font-bold ${r.direction === 'out' ? 'text-rose-500' : r.direction === 'in' ? 'text-emerald-600' : 'text-secondary'}`}>
+                {r.amount_kobo > 0 ? `${r.direction === 'out' ? '−' : r.direction === 'in' ? '+' : ''}${formatNaira(koboToNaira(r.amount_kobo))}` : '—'}
               </p>
             </div>
           ))}
@@ -198,17 +198,20 @@ export default function ActivityScreen() {
       )}
 
       {showFilter && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setShowFilter(false)}>
+        <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={() => setShowFilter(false)}>
           <div
-            className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto"
+            className="bg-surface-card w-full rounded-t-3xl p-6 max-w-sm mx-auto max-h-[88vh] overflow-y-auto lg:rounded-3xl lg:max-w-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
             <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-semibold text-neutral-900">Filter history</h3>
+              <div className="w-10 h-1 bg-surface-border rounded-full" />
+              <button onClick={() => setShowFilter(false)} className="w-8 h-8 -mr-2 flex items-center justify-center rounded-full bg-surface-elevated text-secondary text-sm" aria-label="Close">✕</button>
+            </div>
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-lg font-semibold text-primary">Filter history</h3>
               {activeFilterCount > 0 && (
                 <button
-                  onClick={() => { setDirection('all'); setCategory('all'); setRange('all') }}
+                  onClick={() => { setDirection('all'); setCategory('all'); setRange('all'); setFromDate(''); setToDate('') }}
                   className="text-purple-600 text-xs font-semibold"
                 >Reset</button>
               )}
@@ -220,8 +223,31 @@ export default function ActivityScreen() {
               ))}
             </FilterGroup>
 
+            <FilterGroup label="Exact date range">
+              <div className="flex items-center gap-2 w-full">
+                <label className="flex-1">
+                  <span className="block text-[10px] text-muted mb-1">From</span>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => { setFromDate(e.target.value); setRange('all') }}
+                    className="w-full bg-surface-elevated rounded-xl px-3 py-2.5 text-sm text-primary focus:outline-none"
+                  />
+                </label>
+                <label className="flex-1">
+                  <span className="block text-[10px] text-muted mb-1">To</span>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => { setToDate(e.target.value); setRange('all') }}
+                    className="w-full bg-surface-elevated rounded-xl px-3 py-2.5 text-sm text-primary focus:outline-none"
+                  />
+                </label>
+              </div>
+            </FilterGroup>
+
             <FilterGroup label="Type">
-              {(['all', 'savings', 'sale', 'expense', 'stock', 'withdrawal'] as Category[]).map((c) => (
+              {(['all', 'banking', 'savings', 'sale', 'expense', 'stock', 'withdrawal', 'credit'] as Category[]).map((c) => (
                 <Chip key={c} active={category === c} onClick={() => setCategory(c)} label={categoryLabel(c)} />
               ))}
             </FilterGroup>
@@ -238,14 +264,15 @@ export default function ActivityScreen() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </FeaturePage>
   )
 }
 
 function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mb-5">
-      <p className="text-neutral-500 text-xs mb-2">{label}</p>
+      <p className="text-secondary text-xs mb-2">{label}</p>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   )
@@ -255,7 +282,7 @@ function Chip({ active, onClick, label }: { active: boolean; onClick: () => void
   return (
     <button
       onClick={onClick}
-      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${active ? 'bg-purple-400 text-white border-purple-400' : 'bg-neutral-100 text-neutral-600 border-neutral-200'}`}
+      className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${active ? 'bg-purple-400 text-white border border-purple-400' : 'bg-surface-elevated text-secondary'}`}
     >
       {label}
     </button>
@@ -266,13 +293,32 @@ function rangeLabel(r: Range): string {
   return r === 'all' ? 'All time' : r === 'today' ? 'Today' : r === 'week' ? 'This week' : 'This month'
 }
 
-function categoryLabel(c: Category): string {
-  const map: Record<Category, string> = { all: 'All', savings: 'Savings', sale: 'Sales', expense: 'Expenses', stock: 'Stock', withdrawal: 'Withdrawals' }
-  return map[c]
+function categoryFor(a: ActivityItem): Exclude<Category, 'all'> {
+  if (a.stream === 'credit') return 'credit'
+  if (a.stream === 'inventory') return 'stock'
+  if (a.stream === 'ledger') {
+    if (a.type === 'sale') return 'sale'
+    if (a.type === 'expense') return 'expense'
+    if (a.type === 'owner_withdrawal') return 'withdrawal'
+    return 'stock'
+  }
+  if (a.type === 'withdrawal') return 'withdrawal'
+  if (a.type === 'save' || a.type === 'auto_save' || a.type === 'unsave') return 'savings'
+  return 'banking'
 }
 
-function labelForSavings(t: Transaction['type']): string {
-  return t.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
+function categoryLabel(c: Category): string {
+  const map: Record<Category, string> = {
+    all: 'All',
+    banking: 'Banking',
+    savings: 'Savings',
+    sale: 'Sales',
+    expense: 'Expenses',
+    stock: 'Stock',
+    withdrawal: 'Withdrawals',
+    credit: 'Credit',
+  }
+  return map[c]
 }
 
 function iconFor(kind: Row['kind']): string {
@@ -281,6 +327,8 @@ function iconFor(kind: Row['kind']): string {
     case 'expense': return '🧾'
     case 'stock': return '📦'
     case 'withdrawal': return '💸'
-    default: return '💰'
+    case 'credit': return '🤝'
+    case 'savings': return '🪙'
+    default: return '🏦'
   }
 }

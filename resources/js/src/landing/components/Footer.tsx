@@ -18,7 +18,7 @@ export default function Footer() {
             <Brand forceTheme="white" className="brand__mark-img" style={{ height: 40 }} />
           </Link>
           <p>Africa's Financial SaaS Company Changing the Life of Common Nigerians and Providing Solution for the Formal and Informal Sectors</p>
-          <p className="footer__contact">support@dailiteam.com<br />08130921685</p>
+          <p className="footer__contact">support@daililife.site<br />08130921685</p>
           <div className="footer__social">
             <a href="https://chat.whatsapp.com/ENbMnULy7sW7q1gzW3ODGU" target="_blank" rel="noopener" aria-label="WhatsApp">Daili Tech Community (WhatsApp)</a>
             <a href="https://t.me/+ZUadcvgWBVhmOTJk" target="_blank" rel="noopener" aria-label="Telegram">Daili Tech Community (Telegram)</a>

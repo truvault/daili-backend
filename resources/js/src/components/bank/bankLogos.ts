@@ -1,4 +1,4 @@
-// Bank brand metadata keyed by Monnify bank code.
+// Bank brand metadata keyed by bank code.
 // Used to render a consistent, reliable bank "logo" (colored initial badge).
 // To use real brand images later, add an entry to `logosByCode` (image URL)
 // for a code — the BankLogo component will prefer it over the badge.
@@ -52,8 +52,43 @@ export const bankLogos: Record<string, BankMeta> = Object.fromEntries(
   BASE.map(([label, code, color]) => [code as string, { label, color } as BankMeta])
 )
 
-/** Optional real logo image URLs, keyed by bank code. Prefer these when present. */
-export const logosByCode: Record<string, string> = {}
+/** Real brand logo images (bundled in public/banks), keyed by bank code. Prefer these when present. */
+export const logosByCode: Record<string, string> = {
+  '044': '/banks/044.png',
+  '063': '/banks/063.png',
+  '023': '/banks/023.png',
+  '050': '/banks/050.png',
+  '070': '/banks/070.png',
+  '011': '/banks/011.png',
+  '214': '/banks/214.png',
+  '00103': '/banks/00103.png',
+  '058': '/banks/058.png',
+  '030': '/banks/030.png',
+  '301': '/banks/301.png',
+  '082': '/banks/082.png',
+  '50211': '/banks/50211.png',
+  '50515': '/banks/50515.png',
+  '999992': '/banks/999992.png',
+  '999991': '/banks/999991.png',
+  '104': '/banks/104.png',
+  '076': '/banks/076.png',
+  '101': '/banks/101.png',
+  '221': '/banks/221.png',
+  '068': '/banks/068.png',
+  '232': '/banks/232.png',
+  '100': '/banks/100.png',
+  '302': '/banks/302.png',
+  '032': '/banks/032.png',
+  '033': '/banks/033.png',
+  '215': '/banks/215.png',
+  '035': '/banks/035.png',
+  '057': '/banks/057.png',
+  '100059': '/banks/100059.png',
+  '51310': '/banks/51310.png',
+  '56611': '/banks/56611.png',
+  '56511': '/banks/56511.png',
+  '090286': '/banks/090286.png',
+}
 
 const COLOR_POOL = [
   '#1D4ED8', '#0F766E', '#B45309', '#7C3AED', '#BE185D',

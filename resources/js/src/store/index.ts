@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { User, Wallet, Streak, DashboardData, AutoSaveConfig, VirtualAccount, BusinessProfile } from '../services/api'
+import type { User, Wallet, Streak, DashboardData, AutoSaveConfig, VirtualAccount, BusinessProfile, TenantContextData } from '../services/api'
+import { contextApi } from '../services/api'
 
 // ── Auth store ─────────────────────────────────────────────────────────────
 interface AuthState {
@@ -40,6 +41,9 @@ export const useAuthStore = create<AuthState>()(
       },
 
       setUser: (user) => {
+        if (user?.email) {
+          localStorage.setItem('daili_last_email', user.email)
+        }
         set({ 
           user, 
           tempLockMinutes: (user as any).temp_lock_minutes || 0,
@@ -74,6 +78,7 @@ export const useAuthStore = create<AuthState>()(
         localStorage.removeItem('daili_remember')
         set({ token: null, user: null, isAuthenticated: false, isLocked: false, lastActivityAt: null, rememberMe: false })
         useBusinessStore.getState().reset()
+        useTenantStore.getState().reset()
       },
     }),
     { name: 'daili-auth', partialize: (s) => ({ token: s.token, user: s.user, isAuthenticated: s.isAuthenticated, tempLockMinutes: s.tempLockMinutes, lastActivityAt: s.lastActivityAt, preferredLanguage: s.preferredLanguage, rememberMe: s.rememberMe }) }
@@ -131,6 +136,8 @@ export type UnifiedTab = 'home' | 'history' | 'scan' | 'pay' | 'inventory' | 'se
 // an existing screen and is reachable by deep link from Home / Settings /
 // notifications (rendered as overlay pages while the Home tab stays active).
 export type FeatureKey =
+  | 'vtu'
+  | 'bills'
   | 'goals'
   | 'stats'
   | 'profile'
@@ -142,6 +149,12 @@ export type FeatureKey =
   | 'history'
   | 'sale'
   | 'expense'
+  | 'expenses'
+  | 'locations'
+  | 'team'
+  | 'activity'
+  | 'support'
+  | 'support-inbox'
 
 interface UIState {
   activeTab: UnifiedTab
@@ -178,4 +191,50 @@ export const useBusinessStore = create<BusinessState>((set) => ({
   loaded: false,
   setProfile: (profile) => set({ profile, loaded: true }),
   reset: () => set({ profile: null, loaded: false }),
+}))
+
+// ── Tenant context store ──────────────────────────────────────────────────
+interface TenantState {
+  context: TenantContextData | null
+  loaded: boolean
+  loading: boolean
+  error: string | null
+  loadContext: () => Promise<void>
+  switchContext: (businessId: string, locationId?: string | null) => Promise<void>
+  can: (permission: string) => boolean
+  reset: () => void
+}
+
+export const useTenantStore = create<TenantState>((set, get) => ({
+  context: null,
+  loaded: false,
+  loading: false,
+  error: null,
+
+  loadContext: async () => {
+    if (get().loading) return
+    set({ loading: true, error: null })
+    try {
+      const { data } = await contextApi.get()
+      set({ context: data, loaded: true, loading: false })
+    } catch (e: any) {
+      set({
+        loading: false,
+        loaded: true,
+        error: e?.response?.data?.message || 'Could not load business context',
+      })
+    }
+  },
+
+  switchContext: async (businessId, locationId) => {
+    const { data } = await contextApi.switch({
+      business_id: businessId,
+      location_id: locationId === null ? 'all' : locationId ?? undefined,
+    })
+    set({ context: data, loaded: true, error: null })
+  },
+
+  can: (permission) => get().context?.permissions.includes(permission) ?? false,
+
+  reset: () => set({ context: null, loaded: false, loading: false, error: null }),
 }))

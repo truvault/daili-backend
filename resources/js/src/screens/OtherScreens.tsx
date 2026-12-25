@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react'
 import { CircularProgressbar, buildStyles } from 'react-circular-progressbar'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts'
-import { transactionsApi, goalsApi, autoSaveApi, walletApi, profileApi, type Transaction } from '../services/api'
+import { transactionsApi, goalsApi, autoSaveApi, profileApi, type Transaction } from '../services/api'
 import { useDashboardStore, useAuthStore } from '../store'
 import toast from 'react-hot-toast'
 import { getTranslation, type Language, type TranslationKey } from '../i18n/translations'
 import { FeaturePage } from '../components/layout/FeaturePage'
 import { FeatureGlyph } from '../components/FeatureGlyph'
+import SavingsSheet, { type SavingsSheetTab } from '../components/SavingsSheet'
+import KeypadInput from '../components/ui/KeypadInput'
+import SelectField from '../components/ui/SelectField'
 
 const TYPE_LABELS: Record<string, { label: string; color: string; bgColor: string }> = {
-  deposit: { label: 'Deposit', color: '#1D9E75', bgColor: '#1a2a20' },
-  save: { label: 'Save', color: '#7F77DD', bgColor: '#1e1428' },
-  auto_save: { label: 'Auto-save', color: '#1D9E75', bgColor: '#1a2a20' },
-  unsave: { label: 'Unsave', color: '#BA7517', bgColor: '#1e1a14' },
-  withdrawal: { label: 'Withdrawal', color: '#D85A30', bgColor: '#2a1a14' },
+  deposit: { label: 'Deposit', color: '#1D9E75', bgColor: '#1D9E7520' },
+  save: { label: 'Save', color: '#7F77DD', bgColor: '#7F77DD20' },
+  auto_save: { label: 'Auto-save', color: '#1D9E75', bgColor: '#1D9E7520' },
+  unsave: { label: 'Unsave', color: '#BA7517', bgColor: '#BA751720' },
+  withdrawal: { label: 'Withdrawal', color: '#D85A30', bgColor: '#D85A3020' },
 }
 
 function formatNaira(n: number | undefined) {
@@ -108,7 +111,7 @@ return (
               const meta = TYPE_LABELS[tx.type] || TYPE_LABELS.save
               const isIn = ['deposit', 'save', 'auto_save'].includes(tx.type)
               return (
-                <div key={tx.id} className="flex items-center gap-3 py-3 border-b border-surface-elevated">
+                <div key={tx.id} className="flex items-center gap-3 py-3">
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: meta.bgColor }}>
                     <svg width="14" height="14" viewBox="0 0 14 14" fill="none">{''}
                       {isIn
@@ -120,7 +123,7 @@ return (
                     <p className="text-primary text-xs font-medium truncate">{tx.description || meta.label}</p>
                     <p className="text-secondary text-[10px]">{new Date(tx.created_at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })}</p>
                   </div>
-                  <p className={`text-sm font-semibold`} style={{ color: isIn ? '#1D9E75' : '#D85A30' }}>
+                  <p className={`text-sm font-semibold ${isIn ? 'text-teal-600 dark:text-teal-400' : 'text-coral-600 dark:text-coral-400'}`}>
                     {isIn ? '+' : '-'}{formatNaira(tx.amount_kobo ? tx.amount_kobo / 100 : undefined)}
                   </p>
                 </div>
@@ -143,6 +146,7 @@ export function GoalsScreen() {
   const [deadline, setDeadline] = useState('')
   const [lockType, setLockType] = useState<'soft' | 'hard'>('hard')
   const [loading, setLoading] = useState(false)
+  const [sheet, setSheet] = useState<{ open: boolean; tab?: SavingsSheetTab; goalId?: string }>({ open: false })
 
   const lang = (user?.preferred_language || 'english') as Language
   const t = (key: TranslationKey) => getTranslation(lang, key)
@@ -172,92 +176,128 @@ export function GoalsScreen() {
   return (
     <FeaturePage
       feature="goals"
+      actionsPlacement="below"
       actions={
-        <button onClick={() => setOpenGoalModal(true)} className="w-9 h-9 rounded-xl bg-white/10 text-white flex items-center justify-center active:bg-white/20 transition">
-          <FeatureGlyph name="plus" size={18} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setSheet({ open: true, tab: 'save' })} className="h-9 rounded-xl surface-card border border-surface-border text-primary px-3 text-xs font-semibold flex items-center gap-1.5 active:opacity-80 transition">
+            <FeatureGlyph name="piggy" size={16} /> Save
+          </button>
+          <button onClick={() => setSheet({ open: true, tab: 'withdraw' })} className="h-9 rounded-xl surface-card border border-surface-border text-primary px-3 text-xs font-semibold flex items-center gap-1.5 active:opacity-80 transition">
+            <FeatureGlyph name="transfer" size={16} /> Move
+          </button>
+          <button onClick={() => setOpenGoalModal(true)} className="w-9 h-9 rounded-xl bg-purple-400 text-white flex items-center justify-center active:opacity-80 transition" aria-label="New goal">
+            <FeatureGlyph name="plus" size={18} />
+          </button>
+        </div>
       }
     >
-      <div className="px-4 pt-2 space-y-3">
+      <div className="px-4 pt-2 space-y-3 lg:mx-auto lg:grid lg:max-w-6xl lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0 lg:px-8 lg:pt-6 lg:pb-10">
+        {goals.length === 0 && (
+          <div className="rounded-3xl surface-card border border-surface-border px-6 py-12 text-center card-soft lg:col-span-2">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-400/15 text-emerald-500">
+              <FeatureGlyph name="piggy" size={26} strokeWidth={1.7} />
+            </span>
+            <p className="mt-4 text-primary font-semibold text-sm">No savings goals yet</p>
+            <p className="mt-1 text-muted text-xs max-w-[220px] mx-auto leading-relaxed">Set a target, choose a soft or hard lock, and start building your savings habit.</p>
+            <button onClick={() => setOpenGoalModal(true)} className="mt-6 inline-flex items-center gap-1.5 bg-purple-400 text-white text-sm font-semibold px-6 py-3 rounded-xl active:scale-95 transition">
+              <FeatureGlyph name="plus" size={16} /> Create your first goal
+            </button>
+          </div>
+        )}
+
         {goals.map((g, i) => (
-          <button key={g.id} onClick={() => setSelectedGoal(g)} className="w-full text-left bg-surface-elevated rounded-2xl overflow-hidden">
-            <div className="p-4" style={{ background: `${colors[i % colors.length]}22` }}>
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-primary font-semibold text-base">{g.name}</h3>
-                    {g.lock_type && (
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full ${g.lock_type === 'hard' ? 'bg-amber-400/20 text-amber-400' : 'bg-teal-400/20 text-teal-400'}`}>
-                        {g.lock_type === 'hard' ? '🔒 Hard Lock' : '🔓 Soft Lock'}
-                      </span>
-                    )}
+          <div key={g.id} className="w-full text-left rounded-2xl overflow-hidden surface-card border border-surface-border card-soft">
+            <button onClick={() => setSelectedGoal(g)} className="w-full text-left">
+              <div className="p-4" style={{ background: `linear-gradient(135deg, ${colors[i % colors.length]}30, transparent 60%)` }}>
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-primary font-semibold text-base">{g.name}</h3>
+                      {g.lock_type && (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full ${g.lock_type === 'hard' ? 'bg-amber-400/20 text-amber-400' : 'bg-teal-400/20 text-teal-400'}`}>
+                          {g.lock_type === 'hard' ? '🔒 Hard Lock' : '🔓 Soft Lock'}
+                        </span>
+                      )}
+                    </div>
+                    {g.deadline && <p className="text-secondary text-xs mt-0.5">Due {new Date(g.deadline).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</p>}
                   </div>
-                  {g.deadline && <p className="text-secondary text-xs mt-0.5">Due {new Date(g.deadline).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}</p>}
+                  <span className="text-2xl font-bold" style={{ color: colors[i % colors.length] }}>{g.progress_percentage}%</span>
                 </div>
-                <span className="text-2xl font-bold" style={{ color: colors[i % colors.length] }}>{g.progress_percentage}%</span>
+                <div className="h-2 surface-elevated rounded-full overflow-hidden mb-3">
+                  <div className="h-full rounded-full transition-all duration-700" style={{ width: `${g.progress_percentage}%`, background: colors[i % colors.length] }} />
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted">₦{g.saved_amount?.toLocaleString() || 0} saved</span>
+                  <span className="text-secondary">Goal: ₦{g.target_amount?.toLocaleString() || 0}</span>
+                </div>
               </div>
-              <div className="h-2 bg-black/20 rounded-full overflow-hidden mb-3">
-                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${g.progress_percentage}%`, background: colors[i % colors.length] }} />
-              </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-muted">₦{g.saved_amount?.toLocaleString() || 0} saved</span>
-                <span className="text-secondary">Goal: ₦{g.target_amount?.toLocaleString() || 0}</span>
-              </div>
-            </div>
-            <div className="flex divide-x divide-surface-border">
-              <div className="flex-1 p-3 text-center">
-                <p className="text-secondary text-[10px] mb-0.5">{t('remaining')}</p>
-                <p className="text-primary text-sm font-semibold">₦{(g.remaining || 0).toLocaleString()}</p>
-              </div>
-              {g.daily_needed && (
+              <div className="flex divide-x divide-surface-border">
                 <div className="flex-1 p-3 text-center">
-                  <p className="text-secondary text-[10px] mb-0.5">{t('daily_needed')}</p>
-                  <p className="text-primary text-sm font-semibold">₦{Math.round(g.daily_needed).toLocaleString()}</p>
+                  <p className="text-secondary text-[10px] mb-0.5">{t('remaining')}</p>
+                  <p className="text-primary text-sm font-semibold">₦{(g.remaining || 0).toLocaleString()}</p>
                 </div>
-              )}
-              <div className="flex-1 p-3 text-center">
-                <p className="text-secondary text-[10px] mb-0.5">{t('status')}</p>
-                <p className="text-xs font-semibold" style={{ color: g.status === 'active' ? '#1D9E75' : '#888' }}>{g.status === 'active' ? t('active') : t('completed')}</p>
+                {g.daily_needed && (
+                  <div className="flex-1 p-3 text-center">
+                    <p className="text-secondary text-[10px] mb-0.5">{t('daily_needed')}</p>
+                    <p className="text-primary text-sm font-semibold">₦{Math.round(g.daily_needed).toLocaleString()}</p>
+                  </div>
+                )}
+                <div className="flex-1 p-3 text-center">
+                  <p className="text-secondary text-[10px] mb-0.5">{t('status')}</p>
+                  <p className="text-xs font-semibold" style={{ color: g.status === 'active' ? '#1D9E75' : 'var(--text-muted)' }}>{g.status === 'active' ? t('active') : t('completed')}</p>
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+            {g.saved_amount > 0 && (
+              <button
+                onClick={() => setSheet({ open: true, tab: 'withdraw', goalId: g.id })}
+                className="w-full border-t border-surface-border p-3 text-xs font-semibold text-purple-500 dark:text-purple-300 flex items-center justify-center gap-1.5 hover:bg-purple-400/5 active:bg-purple-400/10 transition"
+              >
+                <FeatureGlyph name="transfer" size={14} /> Withdraw {g.withdrawal_fee_percent ? `· ${g.withdrawal_fee_percent}% fee` : ''}
+              </button>
+            )}
+          </div>
         ))}
       </div>
 
       {openGoalModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setOpenGoalModal(false)}>
-          <div className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto" onClick={e => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
-            <h3 className="text-neutral-900 text-lg font-semibold mb-4">{t('new_goal')}</h3>
+        <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={() => setOpenGoalModal(false)}>
+          <div className="bg-surface-card w-full rounded-t-3xl p-6 max-w-sm mx-auto text-primary max-h-[88vh] overflow-y-auto lg:max-w-md lg:rounded-3xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <div className="w-10 h-1 bg-surface-border rounded-full" />
+              <button onClick={() => setOpenGoalModal(false)} className="w-8 h-8 -mr-2 flex items-center justify-center rounded-full bg-surface-elevated text-secondary text-sm" aria-label="Close">✕</button>
+            </div>
+            <h3 className="text-primary text-lg font-semibold mb-4">{t('new_goal')}</h3>
             <div className="space-y-3 mb-5">
-              <input value={name} onChange={e => setName(e.target.value)} placeholder={t('goal_name')} className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
-              <input type="number" value={target} onChange={e => setTarget(e.target.value)} placeholder={t('target_amount')} className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
-              <input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} placeholder={t('deadline')} className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 [color-scheme:light] focus:border-purple-400 focus:outline-none" />
+              <input value={name} onChange={e => setName(e.target.value)} placeholder={t('goal_name')} className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none [color-scheme:light] dark:[color-scheme:dark]" />
+              <KeypadInput value={target} onChange={setTarget} allowDecimal maxLength={9} keypadTitle={t('target_amount')} placeholder={t('target_amount')} className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
+              <input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} placeholder={t('deadline')} className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary [color-scheme:light] dark:[color-scheme:dark] focus:outline-none" />
 
               {/* Lock Type Selector */}
               <div>
-                <label className="text-neutral-500 text-xs mb-2 block">Lock Type</label>
+                <label className="text-secondary text-xs mb-2 block">Lock Type</label>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setLockType('soft')}
-                    className={`flex-1 p-3 rounded-xl border ${lockType === 'soft' ? 'border-teal-500 bg-teal-50' : 'border-neutral-200'}`}
+                    className={`flex-1 p-3 rounded-xl border ${lockType === 'soft' ? 'border-teal-500 bg-teal-50 dark:bg-teal-500/10' : 'border-transparent'}`}
                   >
-                    <p className="text-neutral-900 text-sm font-medium">🔓 Soft Lock</p>
-                    <p className="text-neutral-500 text-xs">0.5% fee to withdraw anytime</p>
+                    <p className="text-primary text-sm font-medium">🔓 Soft Lock</p>
+                    <p className="text-secondary text-xs">1.5% fee to withdraw anytime</p>
                   </button>
                   <button
                     type="button"
                     onClick={() => setLockType('hard')}
-                    className={`flex-1 p-3 rounded-xl border ${lockType === 'hard' ? 'border-amber-500 bg-amber-50' : 'border-neutral-200'}`}
+                    className={`flex-1 p-3 rounded-xl border ${lockType === 'hard' ? 'border-amber-500 bg-amber-50 dark:bg-amber-500/10' : 'border-transparent'}`}
                   >
-                    <p className="text-neutral-900 text-sm font-medium">🔒 Hard Lock</p>
-                    <p className="text-neutral-500 text-xs">5% fee for early withdrawal</p>
+                    <p className="text-primary text-sm font-medium">🔒 Hard Lock</p>
+                    <p className="text-secondary text-xs">5% fee for early withdrawal</p>
                   </button>
                 </div>
+                <p className="text-muted text-[10px] mt-2">Standard (no lock) withdrawal is 1%</p>
               </div>
             </div>
-            <button onClick={createGoal} disabled={loading} className="w-full bg-purple-400 disabled:opacity-50 text-white font-semibold rounded-2xl py-4">
+            <button onClick={createGoal} disabled={loading} className="w-full bg-purple-400 disabled:opacity-50 text-white font-semibold rounded-2xl py-4 active:scale-[0.99] transition">
               {loading ? t('saving') : t('create_goal')}
             </button>
           </div>
@@ -266,6 +306,14 @@ export function GoalsScreen() {
 
       {/* Goal Detail Modal with Charts */}
       {selectedGoal && <GoalsDetailScreen goal={selectedGoal} onClose={() => setSelectedGoal(null)} />}
+
+      {sheet.open && (
+        <SavingsSheet
+          initialTab={sheet.tab ?? 'save'}
+          initialGoalId={sheet.goalId}
+          onClose={() => setSheet({ open: false })}
+        />
+      )}
     </FeaturePage>
   )
 }
@@ -351,6 +399,9 @@ export function ProfileScreen() {
   const { autoSave } = useDashboardStore()
   const [autoSaveAmount, setAutoSaveAmount] = useState(String((autoSave?.daily_amount_kobo ?? 50000) / 100))
   const [autoSaveActive, setAutoSaveActive] = useState(autoSave?.is_active ?? true)
+  const [autoSaveFreq, setAutoSaveFreq] = useState<'daily' | 'weekly' | 'monthly'>(autoSave?.frequency ?? 'daily')
+  const [goals, setGoals] = useState<any[]>([])
+  const [autoSaveGoalId, setAutoSaveGoalId] = useState(autoSave?.goal_id ?? '')
   const [saving, setSaving] = useState(false)
   const [tempLock, setTempLock] = useState((user as any)?.temp_lock_minutes ?? 0)
   const [savingLock, setSavingLock] = useState(false)
@@ -358,10 +409,25 @@ export function ProfileScreen() {
   const lang = (user?.preferred_language || 'english') as Language
   const t = (key: TranslationKey) => getTranslation(lang, key)
 
+  useEffect(() => {
+    goalsApi.list()
+      .then(({ data }) => {
+        setGoals(data.goals.filter((g: any) => g.status === 'active'))
+        if (data.goals[0] && !autoSaveGoalId) setAutoSaveGoalId(data.goals[0].id)
+      })
+      .catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const saveAutoSave = async () => {
+    if (!autoSaveGoalId) { toast.error('Create a savings goal first'); return }
     setSaving(true)
     try {
-      await autoSaveApi.update({ daily_amount: parseFloat(autoSaveAmount), is_active: autoSaveActive })
+      await autoSaveApi.update({
+        daily_amount: parseFloat(autoSaveAmount),
+        is_active: autoSaveActive,
+        goal_id: autoSaveGoalId,
+        frequency: autoSaveFreq,
+      })
       toast.success('Auto-save updated!')
     } catch { toast.error('Could not update auto-save') } finally { setSaving(false) }
   }
@@ -393,11 +459,56 @@ export function ProfileScreen() {
 
       <div className="mx-4 bg-surface-elevated rounded-2xl p-4 mb-3">
         <p className="text-muted text-xs font-semibold mb-3 tracking-wider uppercase">{t('auto_save_settings')}</p>
+
+        <div className="mb-3">
+          <p className="text-primary text-sm mb-1.5">Save into goal</p>
+          {goals.length === 0 ? (
+            <p className="text-muted text-xs rounded-xl bg-surface-bg px-3 py-2.5">
+              Create a savings goal first to enable auto-save.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {goals.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setAutoSaveGoalId(g.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                    autoSaveGoalId === g.id
+                      ? 'bg-purple-400/15 border border-purple-400 text-purple-400'
+                      : 'bg-surface-bg text-secondary'
+                  }`}
+                >
+                  {g.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mb-3">
+          <p className="text-primary text-sm mb-1.5">Frequency</p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(['daily', 'weekly', 'monthly'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setAutoSaveFreq(f)}
+                className={`py-2 rounded-lg text-xs font-semibold capitalize transition ${
+                  autoSaveFreq === f ? 'bg-purple-400 text-white' : 'bg-surface-bg text-secondary'
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="flex items-center justify-between mb-3">
           <span className="text-primary text-sm">{t('daily_amount')}</span>
           <div className="flex items-center gap-1">
             <span className="text-muted text-sm">₦</span>
-            <input type="number" value={autoSaveAmount} onChange={e => setAutoSaveAmount(e.target.value)} className="w-20 bg-surface-bg border border-surface-border rounded-lg px-2 py-1.5 text-primary text-sm text-right focus:border-purple-400 focus:outline-none" />
+            <KeypadInput value={autoSaveAmount} onChange={setAutoSaveAmount} allowDecimal maxLength={9} keypadTitle={t('daily_amount')} className="w-20 bg-surface-bg border border-surface-border rounded-lg px-2 py-1.5 text-primary text-sm text-right focus:border-purple-400 focus:outline-none" />
           </div>
         </div>
         <div className="flex items-center justify-between mb-4">
@@ -406,7 +517,7 @@ export function ProfileScreen() {
             <div className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-all ${autoSaveActive ? 'left-5' : 'left-0.5'}`} />
           </button>
         </div>
-        <button onClick={saveAutoSave} disabled={saving} className="w-full bg-purple-400 disabled:opacity-50 text-white text-sm font-medium rounded-xl py-2.5">
+        <button onClick={saveAutoSave} disabled={saving || !autoSaveGoalId} className="w-full bg-purple-400 disabled:opacity-50 text-white text-sm font-medium rounded-xl py-2.5">
           {saving ? t('saving') : t('save_settings')}
         </button>
       </div>
@@ -414,18 +525,20 @@ export function ProfileScreen() {
       <div className="mx-4 bg-surface-elevated rounded-2xl p-4 mb-3">
         <p className="text-muted text-xs font-semibold mb-3 tracking-wider uppercase">{t('auto_lock')}</p>
         <p className="text-secondary text-xs mb-3">{t('auto_lock_desc')}</p>
-        <select
-          value={tempLock}
-          onChange={e => setTempLock(Number(e.target.value))}
+        <SelectField
+          value={String(tempLock)}
+          onChange={next => setTempLock(Number(next))}
+          title={t('auto_lock')}
+          options={[
+            { value: '0', label: t('disabled') },
+            { value: '5', label: `5 ${t('minutes')}` },
+            { value: '10', label: `10 ${t('minutes')}` },
+            { value: '15', label: `15 ${t('minutes')}` },
+            { value: '30', label: `30 ${t('minutes')}` },
+            { value: '60', label: `1 ${t('hour')}` },
+          ]}
           className="w-full bg-surface-bg text-primary text-sm px-4 py-3 rounded-xl border border-surface-border focus:border-purple-400 focus:outline-none mb-3"
-        >
-          <option value={0}>{t('disabled')}</option>
-          <option value={5}>5 {t('minutes')}</option>
-          <option value={10}>10 {t('minutes')}</option>
-          <option value={15}>15 {t('minutes')}</option>
-          <option value={30}>30 {t('minutes')}</option>
-          <option value={60}>1 {t('hour')}</option>
-        </select>
+        />
         <button onClick={saveTempLock} disabled={savingLock} className="w-full bg-teal-400 disabled:opacity-50 text-white text-sm font-medium rounded-xl py-2.5">
           {savingLock ? t('saving') : t('save_settings')}
         </button>
@@ -443,17 +556,6 @@ export function ProfileScreen() {
         </div>
       ))}
 
-      <button onClick={async () => {
-        if (!confirm('Add ₦1,000,000 to wallet?')) return
-        try {
-          const { data } = await walletApi.fund(1000000)
-          useDashboardStore.getState().updateWallet(data.wallet)
-          toast.success('Wallet funded!')
-        } catch { toast.error('Failed') }
-      }} className="mx-4 mt-3 w-full bg-teal-400/20 text-teal-400 text-sm font-medium py-3 border border-teal-400/30 rounded-2xl">
-        + {t('add_funds_test')}
-      </button>
-
       <button onClick={() => { logout(); toast.success('Logged out.') }} className="mx-4 mt-3 w-full text-coral-400 text-sm font-medium py-3 border border-coral-400/30 rounded-2xl">
         {t('logout')}
       </button>
@@ -466,14 +568,17 @@ export function GoalsDetailScreen({ goal, onClose }: { goal: any; onClose: () =>
   const colorIndex = 0
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={onClose}>
-      <div className="bg-white w-full rounded-t-3xl p-6 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
+    <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={onClose}>
+      <div className="bg-surface-card w-full rounded-t-3xl p-6 max-h-[90vh] overflow-y-auto lg:mx-auto lg:max-w-lg lg:rounded-3xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-5">
+          <div className="w-10 h-1 bg-surface-border rounded-full" />
+          <button onClick={onClose} className="w-8 h-8 -mr-2 flex items-center justify-center rounded-full bg-surface-elevated text-secondary text-sm" aria-label="Close">✕</button>
+        </div>
 
         <div className="flex items-center justify-between mb-6">
           <div className="flex-1">
-            <h3 className="text-neutral-900 text-lg font-semibold">{goal.name}</h3>
-            <p className="text-neutral-500 text-xs mt-1">Goal Details</p>
+            <h3 className="text-primary text-lg font-semibold">{goal.name}</h3>
+            <p className="text-secondary text-xs mt-1">Goal Details</p>
           </div>
           <div className="w-16 h-16 relative">
             <CircularProgressbar
@@ -483,37 +588,37 @@ export function GoalsDetailScreen({ goal, onClose }: { goal: any; onClose: () =>
                 textSize: '0px',
                 pathColor: colors[colorIndex],
                 textColor: 'transparent',
-                trailColor: '#e2e4ea',
+                trailColor: 'var(--surface-border)',
                 backgroundColor: 'transparent',
               })}
             />
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-neutral-900 text-sm font-bold">{goal.progress_percentage || 0}%</span>
+              <span className="text-primary text-sm font-bold">{goal.progress_percentage || 0}%</span>
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 mb-6">
-          <div className="bg-neutral-100 rounded-xl p-4">
-            <p className="text-neutral-500 text-xs">Saved</p>
-            <p className="text-neutral-900 text-lg font-bold">₦{(goal.saved_amount || 0).toLocaleString()}</p>
+          <div className="bg-surface-elevated rounded-xl p-4">
+            <p className="text-secondary text-xs">Saved</p>
+            <p className="text-primary text-lg font-bold">₦{(goal.saved_amount || 0).toLocaleString()}</p>
           </div>
-          <div className="bg-neutral-100 rounded-xl p-4">
-            <p className="text-neutral-500 text-xs">Target</p>
-            <p className="text-neutral-900 text-lg font-bold">₦{(goal.target_amount || 0).toLocaleString()}</p>
+          <div className="bg-surface-elevated rounded-xl p-4">
+            <p className="text-secondary text-xs">Target</p>
+            <p className="text-primary text-lg font-bold">₦{(goal.target_amount || 0).toLocaleString()}</p>
           </div>
-          <div className="bg-neutral-100 rounded-xl p-4">
-            <p className="text-neutral-500 text-xs">Remaining</p>
-            <p className="text-neutral-900 text-lg font-bold">₦{(goal.remaining || 0).toLocaleString()}</p>
+          <div className="bg-surface-elevated rounded-xl p-4">
+            <p className="text-secondary text-xs">Remaining</p>
+            <p className="text-primary text-lg font-bold">₦{(goal.remaining || 0).toLocaleString()}</p>
           </div>
-          <div className="bg-neutral-100 rounded-xl p-4">
-            <p className="text-neutral-500 text-xs">Daily Needed</p>
-            <p className="text-neutral-900 text-lg font-bold">₦{Math.round(goal.daily_needed || 0).toLocaleString()}</p>
+          <div className="bg-surface-elevated rounded-xl p-4">
+            <p className="text-secondary text-xs">Daily Needed</p>
+            <p className="text-primary text-lg font-bold">₦{Math.round(goal.daily_needed || 0).toLocaleString()}</p>
           </div>
         </div>
 
-        <div className="bg-neutral-100 rounded-xl p-4 mb-4">
-          <p className="text-neutral-500 text-xs mb-3">Progress Over Time</p>
+        <div className="bg-surface-elevated rounded-xl p-4 mb-4">
+          <p className="text-secondary text-xs mb-3">Progress Over Time</p>
           <div className="h-32">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={[
@@ -528,9 +633,9 @@ export function GoalsDetailScreen({ goal, onClose }: { goal: any; onClose: () =>
                     <stop offset="95%" stopColor="#7F77DD" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="day" stroke="#9094a0" fontSize={10} tickLine={false} axisLine={false} />
+                <XAxis dataKey="day" stroke="var(--text-muted)" fontSize={10} tickLine={false} axisLine={false} />
                 <YAxis hide />
-                <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #e2e4ea', borderRadius: '8px' }} labelStyle={{ color: '#52525b' }} itemStyle={{ color: '#18181b' }} />
+                <Tooltip contentStyle={{ background: 'var(--surface-card)', border: '1px solid var(--surface-border)', borderRadius: '8px' }} labelStyle={{ color: 'var(--text-secondary)' }} itemStyle={{ color: 'var(--text-primary)' }} />
                 <Area type="monotone" dataKey="amount" stroke="#7F77DD" fill="url(#goalProgress)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
@@ -538,24 +643,24 @@ export function GoalsDetailScreen({ goal, onClose }: { goal: any; onClose: () =>
         </div>
 
         {goal.lock_type && (
-          <div className={`rounded-xl p-4 mb-4 ${goal.lock_type === 'hard' ? 'bg-amber-50 border border-amber-200' : 'bg-teal-50 border border-teal-200'}`}>
+          <div className={`rounded-xl p-4 mb-4 ${goal.lock_type === 'hard' ? 'bg-amber-400/10 border border-amber-400/30' : 'bg-teal-400/10 border border-teal-400/30'}`}>
             <div className="flex items-center gap-2">
               <span>{goal.lock_type === 'hard' ? '🔒' : '🔓'}</span>
-              <span className={`text-sm font-medium ${goal.lock_type === 'hard' ? 'text-amber-700' : 'text-teal-700'}`}>
-                {goal.lock_type === 'hard' ? 'Hard Lock - 5% fee for early withdrawal' : 'Soft Lock - 0.5% fee to withdraw anytime'}
+              <span className={`text-sm font-medium ${goal.lock_type === 'hard' ? 'text-amber-700 dark:text-amber-400' : 'text-teal-700 dark:text-teal-400'}`}>
+                {goal.lock_type === 'hard' ? 'Hard Lock - 5% fee for early withdrawal' : 'Soft Lock - 1.5% fee to withdraw anytime'}
               </span>
             </div>
           </div>
         )}
 
         {goal.deadline && (
-          <div className="bg-neutral-100 rounded-xl p-4 mb-4">
-            <p className="text-neutral-500 text-xs">Target Date</p>
-            <p className="text-neutral-900 text-sm font-medium">{new Date(goal.deadline).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <div className="bg-surface-elevated rounded-xl p-4 mb-4">
+            <p className="text-secondary text-xs">Target Date</p>
+            <p className="text-primary text-sm font-medium">{new Date(goal.deadline).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
           </div>
         )}
 
-        <button onClick={onClose} className="w-full mt-2 bg-neutral-100 text-neutral-600 font-medium rounded-xl py-3">
+        <button onClick={onClose} className="w-full mt-2 bg-surface-elevated text-secondary font-medium rounded-xl py-3">
           Close
         </button>
       </div>

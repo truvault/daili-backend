@@ -2,11 +2,21 @@
 
 namespace App\Providers;
 
-use App\Services\Payment\{PaymentManager, PaystackProvider, FlutterwaveProvider};
-use App\Services\{CoachService, OtpService, StreakService, WalletService};
+use App\Services\CoachService;
+use App\Services\OtpService;
+use App\Services\Payment\Anchor\AnchorClient;
+use App\Services\Payment\Anchor\AnchorOnboardingService;
+use App\Services\Payment\Anchor\AnchorProvider;
+use App\Services\Payment\FlutterwaveProvider;
+use App\Services\Payment\PaymentManager;
+use App\Services\Payment\PaystackProvider;
+use App\Services\StreakService;
+use App\Services\Tenancy\TenantContext;
+use App\Services\WalletService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{RateLimiter, Route};
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -16,6 +26,9 @@ class AppServiceProvider extends ServiceProvider
         // Payment providers — singletons
         $this->app->singleton(PaystackProvider::class);
         $this->app->singleton(FlutterwaveProvider::class);
+        $this->app->singleton(AnchorClient::class, fn () => AnchorClient::fromConfig());
+        $this->app->singleton(AnchorProvider::class);
+        $this->app->singleton(AnchorOnboardingService::class);
         $this->app->singleton(PaymentManager::class);
 
         // Application services — singletons
@@ -23,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(StreakService::class);
         $this->app->singleton(CoachService::class);
         $this->app->singleton(OtpService::class);
+
+        $this->app->scoped(TenantContext::class, fn () => new TenantContext);
     }
 
     public function boot(): void

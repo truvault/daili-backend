@@ -1,65 +1,25 @@
 // ============================================================
 // src/screens/business/AddExpenseScreen.tsx
-// Clean, focused "Add expense" entry point reached from the Home
-// quick action. No stats, no ledger list, no extra buttons — just
-// describe the expense, set the amount and record it.
-// Records a single business expense via the ledger.
+// Full-page "Add expense" entry point (deep link `expense`).
+// Shares the same ExpenseForm used by the Expenses list sheet.
 // ============================================================
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
-import toast from 'react-hot-toast'
-import { businessApi, type LedgerEntry } from '../../services/api'
+import type { LedgerEntry } from '../../services/api'
 import { useUIStore } from '../../store'
 import { FeaturePage } from '../../components/layout/FeaturePage'
+import { ExpenseForm } from '../../components/ExpenseForm'
 import { formatNaira, koboToNaira } from '../../utils/format'
 
-const QUICK_CATEGORIES = ['Transport', 'Supplies', 'Rent', 'Wages', 'Fuel', 'Repairs', 'Utilities', 'Other']
-
 export default function AddExpenseScreen() {
-  const { goHome } = useUIStore()
-  const [label, setLabel] = useState('')
-  const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState('')
-  const [note, setNote] = useState('')
-  const [saving, setSaving] = useState(false)
+  const { goHome, openFeature } = useUIStore()
   const [lastEntry, setLastEntry] = useState<LedgerEntry | null>(null)
-
-  const naira = amount ? parseFloat(amount) : 0
-
-  const submit = async () => {
-    if (!label.trim()) { toast.error('Describe the expense'); return }
-    if (!naira || naira <= 0) { toast.error('Enter a valid amount'); return }
-    setSaving(true)
-    try {
-      const { data } = await businessApi.ledger.add({
-        type: 'expense',
-        entry_type: 'expense',
-        label: label.trim(),
-        amount: naira,
-        category: category || undefined,
-        note: note.trim() || undefined,
-      })
-      setLastEntry(data.entry)
-    } catch (e: any) {
-      toast.error(e?.response?.data?.message || 'Could not record expense')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const reset = () => {
-    setLabel('')
-    setAmount('')
-    setCategory('')
-    setNote('')
-    setLastEntry(null)
-  }
 
   return (
     <FeaturePage feature="expense">
-      <div className="px-4 pt-4 pb-6">
+      <div className="px-4 pt-4 pb-6 lg:mx-auto lg:max-w-5xl lg:px-8 lg:pt-8 lg:pb-10">
         {lastEntry ? (
-          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="text-center py-10">
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="text-center py-10 lg:mx-auto lg:max-w-md lg:py-16">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-coral-400/15 text-coral-400">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 12.5l5 5L20 6.5" />
@@ -70,7 +30,7 @@ export default function AddExpenseScreen() {
               {lastEntry.label} · {formatNaira(koboToNaira(lastEntry.amount_kobo))}
             </p>
             <div className="mt-8 space-y-2">
-              <button onClick={reset} className="w-full bg-teal-600 text-white font-semibold py-3.5 rounded-2xl">
+              <button onClick={() => setLastEntry(null)} className="w-full bg-teal-600 text-white font-semibold py-3.5 rounded-2xl">
                 Add another expense
               </button>
               <button onClick={goHome} className="w-full surface-elevated text-secondary font-semibold py-3.5 rounded-2xl">
@@ -79,63 +39,35 @@ export default function AddExpenseScreen() {
             </div>
           </motion.div>
         ) : (
-          <>
-            <p className="text-secondary text-xs font-semibold tracking-wider mb-2">What did you spend on?</p>
-            <input
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. Market supplies"
-              className="w-full surface-card border border-surface-border rounded-2xl px-4 py-4 text-primary text-base font-semibold placeholder:text-muted focus:border-coral-400 focus:outline-none"
-              autoFocus
-            />
-
-            <p className="mt-5 text-secondary text-xs font-semibold tracking-wider mb-2">Amount (₦)</p>
-            <input
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              type="number"
-              inputMode="decimal"
-              placeholder="0.00"
-              className="w-full surface-card border border-surface-border rounded-2xl px-4 py-4 text-primary text-lg font-bold focus:border-coral-400 focus:outline-none"
-            />
-
-            <p className="mt-5 text-secondary text-xs font-semibold tracking-wider mb-2">Category</p>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_CATEGORIES.map((c) => (
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-6">
+            <div className="rounded-3xl border border-surface-border bg-surface-card p-4 card-soft lg:p-6">
+              <ExpenseForm onSaved={setLastEntry} />
+            </div>
+            <aside className="hidden lg:sticky lg:top-6 lg:block lg:space-y-4">
+              <div className="rounded-3xl border border-surface-border bg-surface-card p-5 card-soft">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Accounting note</p>
+                <p className="mt-2 text-sm font-semibold text-primary">Every naira accounted for</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                  Business expenses reduce net profit and cash flow. Owner withdrawals are tracked separately as equity distributions.
+                </p>
+              </div>
+              <div className="rounded-3xl border border-surface-border bg-surface-card p-5 card-soft">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Quick checklist</p>
+                <ul className="mt-3 space-y-2.5 text-xs text-secondary">
+                  <li className="flex items-start gap-2"><span className="text-teal-500">✓</span> Pick the right expense category</li>
+                  <li className="flex items-start gap-2"><span className="text-teal-500">✓</span> Add a short, searchable description</li>
+                  <li className="flex items-start gap-2"><span className="text-teal-500">✓</span> Record the exact amount paid</li>
+                </ul>
                 <button
-                  key={c}
-                  onClick={() => setCategory(category === c ? '' : c)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
-                    category === c
-                      ? 'bg-coral-400/10 border-coral-400 text-coral-600'
-                      : 'surface-card border-surface-border text-muted'
-                  }`}
+                  type="button"
+                  onClick={() => openFeature('expenses')}
+                  className="mt-4 w-full rounded-xl surface-elevated py-2.5 text-xs font-semibold text-secondary transition hover:bg-surface-hover"
                 >
-                  {c}
+                  View all expenses
                 </button>
-              ))}
-            </div>
-
-            <input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Note (optional)"
-              className="mt-5 w-full surface-card border border-surface-border rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:border-coral-400 focus:outline-none"
-            />
-
-            <div className="mt-4 flex items-center justify-between surface-card rounded-2xl border border-surface-border p-4">
-              <span className="text-secondary text-xs font-semibold uppercase tracking-wider">Total</span>
-              <span className="text-coral-600 text-xl font-bold">{formatNaira(naira)}</span>
-            </div>
-
-            <button
-              onClick={submit}
-              disabled={saving}
-              className="mt-6 w-full bg-coral-600 text-white font-semibold py-4 rounded-2xl disabled:opacity-50"
-            >
-              {saving ? 'Recording…' : `Record expense${naira > 0 ? ` · ${formatNaira(naira)}` : ''}`}
-            </button>
-          </>
+              </div>
+            </aside>
+          </div>
         )}
       </div>
     </FeaturePage>

@@ -37,7 +37,7 @@ export default function PrivacyPage() {
           <div className="legal__body">
             <section className="legal__section" id="controller">
               <h2>1. Data Controller</h2>
-              <p>Daili Technologies Limited (RC 9610035) is the data controller. Registered address: Nigeria. Contact: support@dailiteam.com</p>
+              <p>Daili Technologies Limited (RC 9610035) is the data controller. Registered address: Nigeria. Contact: support@daililife.site</p>
             </section>
             <section className="legal__section" id="collection">
               <h2>2. What We Collect</h2>
@@ -81,7 +81,7 @@ export default function PrivacyPage() {
               <h3>Service Providers (Processors)</h3>
               <ul>
                 <li>Cloud hosting (AWS, Google Cloud) — infrastructure only.</li>
-                <li>Payment partners (Paystack, Flutterwave, Monnify) — transaction processing.</li>
+                <li>Regulated payment partners — transaction processing and virtual accounts.</li>
                 <li>Banking partners (Wema, Providus, etc.) — virtual account issuance.</li>
                 <li>Communication (Twilio, Firebase) — SMS, push, email.</li>
               </ul>
@@ -121,7 +121,7 @@ export default function PrivacyPage() {
                 <li><strong>Object</strong> — to direct marketing or legitimate interest processing.</li>
                 <li><strong>Withdraw consent</strong> — where processing is consent-based.</li>
               </ul>
-              <p>Submit requests to <a href="mailto:privacy@dailiteam.com">privacy@dailiteam.com</a>. We respond within 30 days.</p>
+              <p>Submit requests to <a href="mailto:privacy@daililife.site">privacy@daililife.site</a>. We respond within 30 days.</p>
             </section>
             <section className="legal__section" id="cookies">
               <h2>8. Cookies & Tracking</h2>
@@ -144,7 +144,7 @@ export default function PrivacyPage() {
               <div className="legal__contact">
                 <p><strong>Data Protection Officer</strong></p>
                 <p>Daili Technologies Limited (RC 9610035)</p>
-                <p>Email: privacy@dailiteam.com</p>
+                <p>Email: privacy@daililife.site</p>
                 <p>Phone: 08130921685</p>
                 <p>NDPR Registration: Pending</p>
               </div>

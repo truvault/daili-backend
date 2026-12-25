@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { useAuthStore } from '../store'
 import { profileApi } from '../services/api'
 import toast from 'react-hot-toast'
+import KeypadInput from './ui/KeypadInput'
 
 export default function LockScreen() {
   const [pin, setPin] = useState('')
@@ -46,14 +47,15 @@ export default function LockScreen() {
       <p className="text-secondary text-sm mb-8 text-center">Enter your PIN to unlock</p>
 
       <div className="w-full max-w-xs">
-        <input
+        <KeypadInput
           type="password"
           value={pin}
-          onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          onChange={setPin}
+          keypadTitle="Enter your PIN"
+          layerClass="z-[110]"
           className="w-full bg-surface-elevated text-primary text-2xl font-bold text-center tracking-[0.5em] py-4 rounded-2xl border border-surface-border focus:border-purple-400 focus:outline-none mb-6 placeholder:text-muted"
           placeholder="******"
           maxLength={6}
-          autoFocus
           onKeyDown={e => e.key === 'Enter' && handleUnlock()}
         />
 

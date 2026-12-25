@@ -24,6 +24,10 @@ export type GlyphName =
   | 'plus'
   | 'export'
   | 'back'
+  | 'piggy'
+  | 'support'
+  | 'phone'
+  | 'zap'
 
 const PATHS: Record<GlyphName, React.ReactNode> = {
   ledger: (
@@ -130,6 +134,33 @@ const PATHS: Record<GlyphName, React.ReactNode> = {
   back: (
     <>
       <path d="M15 5l-7 7 7 7" />
+    </>
+  ),
+  piggy: (
+    <>
+      <path d="M15 11v.01" />
+      <path d="M5.173 8.378a3 3 0 1 1 4.656 -1.377" />
+      <path d="M16 4v3.803a6.019 6.019 0 0 1 2.658 3.197h1.341a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-1.342c-.336 .95 -.907 1.8 -1.658 2.473v2.027a1.5 1.5 0 0 1 -3 0v-.583a6.04 6.04 0 0 1 -1 .083h-4a6.04 6.04 0 0 1 -1 -.083v.583a1.5 1.5 0 0 1 -3 0v-2l0 -.027a6 6 0 0 1 4 -10.473h2.5l4.5 -3" />
+    </>
+  ),
+  support: (
+    <>
+      <path d="M4 12a8 8 0 0 1 16 0v4a3 3 0 0 1-3 3h-2" />
+      <path d="M4 12v3a2 2 0 0 0 2 2h1v-6H6a2 2 0 0 0-2 2z" />
+      <path d="M20 12v3a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z" />
+      <path d="M12 21h3" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="6.5" y="3" width="11" height="18" rx="2.5" />
+      <path d="M10.5 17.5h3" />
+      <path d="M9.5 6.5h5" />
+    </>
+  ),
+  zap: (
+    <>
+      <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
     </>
   ),
 }

@@ -69,11 +69,11 @@ class DatabaseSeeder extends Seeder
 
         VirtualAccount::create([
             'user_id'        => $user->id,
-            'provider'       => 'monnify',
+            'provider'       => 'anchor',
             'account_number' => '9012345678',
             'account_name'   => 'DAILI/ADAEZE OKAFOR',
-            'bank_name'      => 'Wema Bank',
-            'bank_code'      => '035',
+            'bank_name'      => 'Anchor Bank',
+            'bank_code'      => '000',
             'is_active'      => true,
         ]);
 

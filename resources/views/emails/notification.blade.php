@@ -19,7 +19,7 @@
                     <tr>
                         <td style="padding:28px 24px;text-align:left;">
                             <div style="font-size:18px;font-weight:600;color:#16181d;margin-bottom:10px;">{{ $title }}</div>
-                            <div style="color:#374151;font-size:14px;line-height:1.6;">{{ $message }}</div>
+                            <div style="color:#374151;font-size:14px;line-height:1.6;">{{ $body }}</div>
                             <div style="color:#9ca3af;font-size:12px;margin-top:20px;text-align:center;">
                                 You received this because you have DAILI notifications enabled.
                             </div>

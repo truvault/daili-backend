@@ -11,7 +11,7 @@ class OtpService
 {
     private const OTP_TTL_MINUTES = 5;
     private const MAX_ATTEMPTS = 3;
-    private const MAX_REQUESTS_PER_HOUR = 3;
+    private const MAX_REQUESTS_PER_HOUR = 15;
 
     public function generate(string $email, string $purpose): string
     {

@@ -29,7 +29,7 @@ export type TranslationKey =
   | 'streak_calendar' | 'saved_legend' | 'today_legend'
   | 'auto_save_settings' | 'daily_amount' | 'active_label' | 'save_settings'
   | 'auto_lock' | 'auto_lock_desc' | 'disabled' | 'minutes' | 'hour'
-  | 'add_funds_test' | 'link_bank' | 'kyc_status'
+  | 'link_bank' | 'kyc_status'
   | 'kyc_verification' | 'full_name' | 'submit_verification'
   | 'onboarding_step1' | 'onboarding_step2' | 'onboarding_step3' | 'onboarding_step4'
   | 'recent_activity' | 'view_all' | 'view_all_activity'
@@ -169,7 +169,6 @@ const translations: Record<Language, Record<TranslationKey, string>> = {
     disabled: 'Disabled',
     minutes: 'minutes',
     hour: 'hour',
-    add_funds_test: 'Add ₦1,000,000 (Test)',
     link_bank: 'Linked bank account',
     kyc_status: 'KYC',
     kyc_verification: 'KYC Verification',
@@ -378,7 +377,6 @@ const translations: Record<Language, Record<TranslationKey, string>> = {
     disabled: 'Disabled',
     minutes: 'minutes',
     hour: 'hour',
-    add_funds_test: 'Add ₦1,000,000 (Test)',
     link_bank: 'Linked bank account',
     kyc_status: 'KYC',
     kyc_verification: 'KYC Verification',
@@ -586,7 +584,6 @@ const translations: Record<Language, Record<TranslationKey, string>> = {
     disabled: 'Mechie',
     minutes: 'nkeji',
     hour: 'ụga',
-add_funds_test: 'Tinye ₦1,000,000',
     link_bank: 'Bank a kachasị',
     kyc_status: 'KYC',
     kyc_verification: 'Nkwenye KYC',
@@ -794,7 +791,6 @@ add_funds_test: 'Tinye ₦1,000,000',
     disabled: 'Mimukù',
     minutes: 'iseju',
     hour: 'wakati',
-    add_funds_test: 'Ṣe afikun ₦1,000,000',
     link_bank: 'Bank ti o asopọ́',
     kyc_status: 'KYC',
     kyc_verification: 'Ìmúdájú KYC',
@@ -1002,7 +998,6 @@ add_funds_test: 'Tinye ₦1,000,000',
     disabled: 'Kulle',
     minutes: 'minti',
     hour: 'awa',
-    add_funds_test: 'Ƙara ₦1,000,000',
     link_bank: 'Banki',
     kyc_status: 'KYC',
     kyc_verification: 'Tabbatar da KYC',

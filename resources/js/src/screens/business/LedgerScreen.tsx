@@ -3,12 +3,15 @@ import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { businessApi, type LedgerEntry, type LedgerSummary, type InventoryItem } from '../../services/api'
-import { useAuthStore, useBusinessStore, useUIStore } from '../../store'
+import { useAuthStore, useBusinessStore, useUIStore, useTenantStore } from '../../store'
 import { FeaturePage } from '../../components/layout/FeaturePage'
 import { FeatureGlyph } from '../../components/FeatureGlyph'
-import { formatNaira, formatNairaFull, koboToNaira } from '../../utils/format'
+import { WriteLocationNotice } from '../../components/tenancy/WriteLocationNotice'
+import { formatNaira, formatNairaFull, koboToNaira, pdfText } from '../../utils/format'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import KeypadInput from '../../components/ui/KeypadInput'
+import SelectField from '../../components/ui/SelectField'
 
 type EntryType = 'sale' | 'expense' | 'withdrawal'
 
@@ -31,12 +34,10 @@ export default function LedgerScreen() {
   const { user } = useAuthStore()
   const { profile, setProfile } = useBusinessStore()
   const { openFeature } = useUIStore()
+  const allLocations = useTenantStore((s) => !!s.context?.all_locations)
   const [entries, setEntries] = useState<LedgerEntry[]>([])
   const [summary, setSummary] = useState<LedgerSummary | null>(null)
   const [loading, setLoading] = useState(true)
-  const [showSetup, setShowSetup] = useState(false)
-  const [bizName, setBizName] = useState('')
-  const [bizType, setBizType] = useState('')
   const [saving, setSaving] = useState(false)
   const [activeType, setActiveType] = useState<EntryType | null>(null)
   const [label, setLabel] = useState('')
@@ -55,6 +56,8 @@ export default function LedgerScreen() {
   const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('week')
   const [typeFilter, setTypeFilter] = useState<string>('all')
   const [search, setSearch] = useState('')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
 
   const firstName = user?.full_name?.split(' ')[0] || ''
 
@@ -62,13 +65,10 @@ export default function LedgerScreen() {
     try {
       const [{ data: prof }, { data: ledger }, { data: inv }] = await Promise.all([
         businessApi.getProfile(),
-        businessApi.ledger.list(),
+        businessApi.ledger.list({ all: true }),
         businessApi.inventory.list(),
       ])
       setProfile(prof.profile)
-      if (!prof.profile) {
-        setShowSetup(true)
-      }
       setEntries(ledger.entries)
       setSummary(ledger.summary)
       setInventoryItems(inv.items)
@@ -84,22 +84,6 @@ export default function LedgerScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const saveSetup = async () => {
-    if (!bizName.trim()) { toast.error('Enter your business name'); return }
-    setSaving(true)
-    try {
-      const { data } = await businessApi.saveProfile({
-        business_name: bizName.trim(),
-        business_type: bizType || undefined,
-      })
-      setProfile(data.profile)
-      setShowSetup(false)
-      toast.success('Business profile saved!')
-    } catch {
-      toast.error('Could not save profile')
-    } finally { setSaving(false) }
-  }
-
   const qtyTotal = ((): number | null => {
     const q = parseFloat(qty)
     const u = parseFloat(unitPrice)
@@ -111,6 +95,7 @@ export default function LedgerScreen() {
 
   const addEntry = async () => {
     if (!activeType) return
+    if (allLocations) { toast.error('Select one location to record entries.'); return }
     if (activeType === 'sale' && selectedItem) {
       const q = parseInt(qty)
       if (!q || q <= 0) { toast.error('Enter how many you sold'); return }
@@ -185,6 +170,7 @@ export default function LedgerScreen() {
   }
 
   const quickSell = async (item: InventoryItem) => {
+    if (allLocations) { toast.error('Select one location to record sales.'); return }
     const q = quickQty[item.id] || 1
     if (q <= 0) { toast.error('Enter how many you sold'); return }
     if (q > item.quantity) { toast.error(`Only ${item.quantity} in stock`); return }
@@ -249,14 +235,20 @@ export default function LedgerScreen() {
   // In-range entries (date) — used for stats, chart and the list.
   const inRangeEntries = useMemo(() => {
     const now = new Date()
+    const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    const fromMs = fromDate ? startOf(new Date(fromDate + 'T00:00:00')) : null
+    const toMs = toDate ? startOf(new Date(toDate + 'T00:00:00')) + 86400000 : null
     return entries.filter((e) => {
       const entryDate = new Date(e.entry_date)
       if (dateFilter === 'today') { return entryDate.toDateString() === now.toDateString() }
       if (dateFilter === 'week') { return entryDate >= new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) }
       if (dateFilter === 'month') { return entryDate.getMonth() === now.getMonth() && entryDate.getFullYear() === now.getFullYear() }
+      const at = entryDate.getTime()
+      if (fromMs !== null && at < fromMs) return false
+      if (toMs !== null && at >= toMs) return false
       return true
     })
-  }, [entries, dateFilter])
+  }, [entries, dateFilter, fromDate, toDate])
 
   // Range KPIs
   const rangeStats = useMemo(() => {
@@ -324,31 +316,31 @@ export default function LedgerScreen() {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `ledger-${dateFilter}-${new Date().toISOString().split('T')[0]}.csv`
+    link.download = `cashbook-${dateFilter}-${new Date().toISOString().split('T')[0]}.csv`
     link.click()
-    toast.success('Ledger exported!')
+    toast.success('Cashbook exported!')
   }
 
   // Export the currently filtered entries to a PDF file.
   const exportToPDF = () => {
     const doc = new jsPDF()
-    const title = profile?.business_name || `${firstName}'s Business`
+    const title = pdfText(profile?.business_name || `${firstName}'s Business`)
     doc.setFontSize(16)
     doc.setFont('helvetica', 'bold')
     doc.text(title, 14, 20)
     doc.setFontSize(10)
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(90, 90, 90)
-    doc.text(`Ledger · ${rangePrefix.toLowerCase()} · generated ${new Date().toLocaleDateString('en-GB')}`, 14, 27)
+    doc.text(pdfText(`Cashbook - ${rangePrefix.toLowerCase()} - generated ${new Date().toLocaleDateString('en-GB')}`), 14, 27)
     doc.setTextColor(0, 0, 0)
 
     const kpis = [
       ['Net', 'Sales', 'Expenses', 'Withdrawn'],
       [
-        formatNaira(koboToNaira(rangeStats.net)),
-        formatNaira(koboToNaira(rangeStats.sales)),
-        formatNaira(koboToNaira(rangeStats.expense)),
-        formatNaira(koboToNaira(rangeStats.withdrawal)),
+        pdfText(formatNaira(koboToNaira(rangeStats.net))),
+        pdfText(formatNaira(koboToNaira(rangeStats.sales))),
+        pdfText(formatNaira(koboToNaira(rangeStats.expense))),
+        pdfText(formatNaira(koboToNaira(rangeStats.withdrawal))),
       ],
     ]
     autoTable(doc, {
@@ -364,9 +356,9 @@ export default function LedgerScreen() {
     const rows = filteredEntries.map((e) => {
       const meta = e.entry_type === 'withdrawal' ? TYPE_META.withdrawal : TYPE_META[e.type]
       const date = new Date(e.entry_date).toLocaleDateString('en-GB')
-      const type = meta.label
-      const label = e.label || '—'
-      const amount = (e.entry_type === 'withdrawal' || e.type === 'expense' ? '-' : '+') + formatNaira(koboToNaira(e.amount_kobo))
+      const type = pdfText(meta.label)
+      const label = pdfText(e.label || '-')
+      const amount = pdfText((e.entry_type === 'withdrawal' || e.type === 'expense' ? '-' : '+') + formatNaira(koboToNaira(e.amount_kobo)))
       const qty = e.quantity ?? ''
       return [date, type, label, qty === '' ? '' : String(qty), amount]
     })
@@ -382,59 +374,29 @@ export default function LedgerScreen() {
       margin: { left: 14, right: 14 },
     })
 
-    doc.save(`ledger-${dateFilter}-${new Date().toISOString().split('T')[0]}.pdf`)
-    toast.success('Ledger PDF exported!')
+    doc.save(`cashbook-${dateFilter}-${new Date().toISOString().split('T')[0]}.pdf`)
+    toast.success('Cashbook PDF exported!')
   }
 
   const rangePrefix = dateFilter === 'today' ? 'Today' : dateFilter === 'week' ? 'This week' : dateFilter === 'month' ? 'This month' : 'All time'
 
   return (
-    <div className="pb-6">
-      {/* Setup modal */}
-      {showSetup && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setShowSetup(false)}>
-          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto"
-            onClick={(e) => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
-            <h3 className="text-xl font-semibold text-neutral-900 mb-1">Set up your business</h3>
-            <p className="text-neutral-500 text-sm mb-5">Start tracking sales, expenses and stock in under a minute.</p>
-            <div className="space-y-3 mb-5">
-              <input value={bizName} onChange={(e) => setBizName(e.target.value)} placeholder="Business name (e.g. Chidi's Store)"
-                className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
-              <select value={bizType} onChange={(e) => setBizType(e.target.value)}
-                className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 focus:border-purple-400 focus:outline-none">
-                <option value="">Select business type</option>
-                {['Store', 'Market Trader', 'Kiosk', 'Restaurant', 'Agriculture', 'Services', 'Other'].map((x) => (
-                  <option key={x} value={x.toLowerCase()}>{x}</option>
-                ))}
-              </select>
-            </div>
-            <button onClick={saveSetup} disabled={saving}
-              className="w-full bg-purple-400 disabled:opacity-50 text-white font-semibold rounded-2xl py-4">
-              {saving ? 'Saving...' : 'Start tracking'}
-            </button>
-          </motion.div>
-        </div>
-      )}
-
+    <div className="pb-6 lg:mx-auto lg:max-w-6xl lg:pt-6 lg:pb-10">
       {/* Shared page hero */}
       <FeaturePage
         feature="ledger"
-        eyebrow="Good day,"
-        title={`${profile?.business_name || firstName}'s Business${profile?.business_type ? ` · ${profile.business_type}` : ''}`}
-        subtitle="Income, expenses & withdrawals"
         actions={
           filteredEntries.length > 0 && !loading ? (
             <div className="flex items-center gap-1.5">
               <button
                 onClick={exportToPDF}
-                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-white/10 text-white active:bg-white/20 transition"
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl surface-card border border-surface-border text-primary card-soft-sm transition hover:border-purple-400/40"
               >
                 PDF
               </button>
               <button
                 onClick={exportToCSV}
-                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-white/10 text-white active:bg-white/20 transition"
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl surface-card border border-surface-border text-primary card-soft-sm transition hover:border-purple-400/40"
               >
                 <FeatureGlyph name="export" size={13} />
                 CSV
@@ -443,33 +405,28 @@ export default function LedgerScreen() {
           ) : undefined
         }
       >
-        {/* KPI hero band */}
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="px-4 pt-4"
+          className="px-4 pt-4 lg:px-8 lg:pt-6"
         >
-          <div className="relative bg-gradient-to-br from-teal-500 via-emerald-600 to-emerald-800 rounded-2xl p-5 overflow-hidden shadow-lg">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/4" />
-            <div className="absolute bottom-0 left-0 w-24 h-24 bg-white/5 rounded-full translate-y-1/2 -translate-x-1/4" />
+          <WriteLocationNotice />
+          <div className="surface-card rounded-2xl border border-surface-border p-5 card-soft lg:rounded-3xl">
+            <p className="text-muted text-[10px] font-semibold tracking-[0.14em] uppercase mb-1">Net {rangePrefix.toLowerCase()} · retained</p>
+            <p className="text-3xl font-bold tracking-tight text-primary">{formatNairaFull(koboToNaira(rangeStats.net))}</p>
 
-            <div className="relative z-10">
-              <p className="text-emerald-100 text-[10px] tracking-wider uppercase mb-1">Net {rangePrefix.toLowerCase()} (retained)</p>
-              <p className="text-3xl font-bold tracking-tight text-white">{formatNairaFull(koboToNaira(rangeStats.net))}</p>
-
-              <div className="flex gap-2 mt-4">
-                <div className="flex-1 bg-white/10 rounded-xl px-3 py-2.5">
-                  <p className="text-emerald-100 text-[10px]">Sales</p>
-                  <p className="text-white text-sm font-bold">{formatNairaFull(koboToNaira(rangeStats.sales))}</p>
-                </div>
-                <div className="flex-1 bg-white/10 rounded-xl px-3 py-2.5">
-                  <p className="text-emerald-100 text-[10px]">Expenses</p>
-                  <p className="text-white text-sm font-bold">{formatNairaFull(koboToNaira(rangeStats.expense))}</p>
-                </div>
-                <div className="flex-1 bg-white/10 rounded-xl px-3 py-2.5">
-                  <p className="text-emerald-100 text-[10px]">Withdrawn</p>
-                  <p className="text-amber-200 text-sm font-bold">{formatNairaFull(koboToNaira(rangeStats.withdrawal))}</p>
-                </div>
+            <div className="mt-5 grid grid-cols-3 divide-x divide-surface-border border-t border-surface-border pt-4">
+              <div className="pr-3">
+                <p className="text-muted text-[10px]">Sales</p>
+                <p className="mt-0.5 text-sm font-bold text-primary">{formatNairaFull(koboToNaira(rangeStats.sales))}</p>
+              </div>
+              <div className="px-3">
+                <p className="text-muted text-[10px]">Expenses</p>
+                <p className="mt-0.5 text-sm font-bold text-primary">{formatNairaFull(koboToNaira(rangeStats.expense))}</p>
+              </div>
+              <div className="pl-3">
+                <p className="text-muted text-[10px]">Withdrawn</p>
+                <p className="mt-0.5 text-sm font-bold text-primary">{formatNairaFull(koboToNaira(rangeStats.withdrawal))}</p>
               </div>
             </div>
           </div>
@@ -477,10 +434,10 @@ export default function LedgerScreen() {
       </FeaturePage>
 
       {/* Income vs expense chart */}
-      <div className="px-4 mt-4">
-        <div className="surface-card rounded-2xl p-4 border border-surface-border">
+      <div className="px-4 mt-4 lg:px-8 lg:mt-6">
+        <div className="surface-card rounded-2xl p-4 card-soft lg:rounded-3xl">
           <p className="text-secondary text-xs font-semibold tracking-wider mb-3">INCOME VS EXPENSES — LAST 7 DAYS</p>
-          <div className="h-40">
+          <div className="h-40 lg:h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} barGap={2}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-border)" vertical={false} />
@@ -503,86 +460,80 @@ export default function LedgerScreen() {
       </div>
 
       {/* Record entry — action cards */}
-      <div className="px-4 mt-4">
+      <div className="px-4 mt-4 lg:px-8 lg:mt-6">
         <p className="text-secondary text-xs font-semibold tracking-wider mb-2">Record today</p>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-4 gap-2 lg:gap-3">
           {ACTIVE_TYPES.map((t) => (
             <motion.button
               key={t}
               whileTap={{ scale: 0.96 }}
               onClick={() => {
                 if (t === 'sale') { openFeature('sale'); return }
-                if (t === 'expense') { openFeature('expense'); return }
+                if (t === 'expense') { openFeature('expenses'); return }
                 setActiveType(t); setLabel(''); setAmount(''); setCost(''); setQty(''); setUnitPrice(''); setSelectedItem(null); setManualMode(false)
               }}
-              className="relative bg-gradient-to-br rounded-2xl p-3 text-center overflow-hidden shadow-lg"
-              style={{
-                background: t === 'sale' ? 'linear-gradient(135deg,#1D9E75,#147A58)' :
-                             t === 'expense' ? 'linear-gradient(135deg,#D85A30,#A8431F)' :
-                             'linear-gradient(135deg,#7A5CF0,#5A3FD6)',
-              }}
+              className="surface-card border border-surface-border rounded-2xl p-3 text-center card-soft-sm transition hover:border-purple-400/40"
             >
-              <div className="absolute top-0 right-0 w-16 h-16 bg-white/10 rounded-full -translate-y-1/3 translate-x-1/3" />
-              <div className="relative z-10">
-                <span className="block w-8 h-8 mx-auto mb-1.5 rounded-full bg-white/20 flex items-center justify-center text-white text-sm">
-                  {TYPE_META[t].icon}
-                </span>
-                <p className="text-white text-[11px] font-semibold capitalize">{TYPE_META[t].label}</p>
-              </div>
+              <span
+                className="block w-9 h-9 mx-auto mb-2 rounded-xl flex items-center justify-center text-sm font-semibold"
+                style={{ backgroundColor: `${TYPE_META[t].bg}1f`, color: TYPE_META[t].bg }}
+              >
+                {TYPE_META[t].icon}
+              </span>
+              <p className="text-primary text-[11px] font-semibold capitalize">{TYPE_META[t].label}</p>
             </motion.button>
           ))}
           <motion.button
             whileTap={{ scale: 0.96 }}
             onClick={() => openFeature('inventory')}
-            className="relative bg-gradient-to-br rounded-2xl p-3 text-center overflow-hidden shadow-lg"
-            style={{ background: 'linear-gradient(135deg,#BA7517,#8A5210)' }}
+            className="surface-card border border-surface-border rounded-2xl p-3 text-center card-soft-sm transition hover:border-purple-400/40"
           >
-            <div className="absolute top-0 right-0 w-16 h-16 bg-white/10 rounded-full -translate-y-1/3 translate-x-1/3" />
-            <div className="relative z-10">
-              <span className="block w-8 h-8 mx-auto mb-1.5 rounded-full bg-white/20 flex items-center justify-center text-white text-sm">▣</span>
-              <p className="text-white text-[11px] font-semibold capitalize">Inventory</p>
-            </div>
+            <span className="block w-9 h-9 mx-auto mb-2 rounded-xl flex items-center justify-center text-sm font-semibold" style={{ backgroundColor: '#BA75171f', color: '#BA7517' }}>▣</span>
+            <p className="text-primary text-[11px] font-semibold capitalize">Inventory</p>
           </motion.button>
         </div>
       </div>
 
       {/* Add entry modal */}
       {activeType && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setActiveType(null)}>
-          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto"
+        <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={() => setActiveType(null)}>
+          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-surface-card w-full rounded-t-3xl p-6 max-w-sm mx-auto max-h-[88vh] overflow-y-auto lg:rounded-3xl lg:max-w-lg"
             onClick={(e) => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
+            <div className="flex items-center justify-between mb-5">
+              <div className="w-10 h-1 bg-surface-border rounded-full" />
+              <button onClick={() => setActiveType(null)} className="w-8 h-8 -mr-2 flex items-center justify-center rounded-full bg-surface-elevated text-secondary text-sm" aria-label="Close">✕</button>
+            </div>
             <div className="flex items-center gap-3 mb-5">
               <span className="w-11 h-11 rounded-full flex items-center justify-center text-white text-lg" style={{ background: TYPE_META[activeType].bg }}>
                 {TYPE_META[activeType].icon}
               </span>
               <div>
-                <h3 className="text-neutral-900 text-lg font-semibold">{activeType === 'withdrawal' ? 'Owner withdrawal' : `New ${TYPE_META[activeType].label}`}</h3>
-                <p className="text-neutral-500 text-xs">{activeType === 'withdrawal' ? 'Cash taken out for yourself' : `Record a ${TYPE_META[activeType].label.toLowerCase()} for today`}</p>
+                <h3 className="text-primary text-lg font-semibold">{activeType === 'withdrawal' ? 'Owner withdrawal' : `New ${TYPE_META[activeType].label}`}</h3>
+                <p className="text-secondary text-xs">{activeType === 'withdrawal' ? 'Cash taken out for yourself' : `Record a ${TYPE_META[activeType].label.toLowerCase()} for today`}</p>
               </div>
             </div>
             {activeType === 'sale' && !manualMode && inventoryItems.length > 0 && (
               <div className="space-y-2 mb-5">
-                <p className="text-[11px] text-neutral-500 font-medium">Tap Sell to record a sale instantly</p>
+                <p className="text-[11px] text-secondary font-medium">Tap Sell to record a sale instantly</p>
                 {inventoryItems.map((it) => {
                   const q = quickQty[it.id] || 1
                   return (
-                    <div key={it.id} className={`flex items-center gap-3 rounded-2xl border border-neutral-200 p-3 ${it.quantity <= 0 ? 'opacity-50' : ''}`}>
+                    <div key={it.id} className={`flex items-center gap-3 rounded-2xl card-soft-sm p-3 ${it.quantity <= 0 ? 'opacity-50' : ''}`}>
                       <div className="flex-1 min-w-0">
-                        <p className="text-neutral-900 text-sm font-semibold truncate">{it.name}</p>
-                        <p className="text-neutral-500 text-[11px]">{it.quantity} in stock · {formatNairaFull(it.sale_price || 0)}/unit</p>
+                        <p className="text-primary text-sm font-semibold truncate">{it.name}</p>
+                        <p className="text-secondary text-[11px]">{it.quantity} in stock · {formatNairaFull(it.sale_price || 0)}/unit</p>
                       </div>
                       {it.quantity > 0 && (
                         <div className="flex items-center gap-2">
-                          <button onClick={() => setQuickQty((p) => ({ ...p, [it.id]: Math.max(1, q - 1) }))} className="w-8 h-8 rounded-full bg-neutral-100 text-neutral-600 font-bold">−</button>
-                          <span className="w-6 text-center text-sm font-bold text-neutral-900">{q}</span>
-                          <button onClick={() => setQuickQty((p) => ({ ...p, [it.id]: Math.min(it.quantity, q + 1) }))} className="w-8 h-8 rounded-full bg-neutral-100 text-neutral-600 font-bold">+</button>
+                          <button onClick={() => setQuickQty((p) => ({ ...p, [it.id]: Math.max(1, q - 1) }))} className="w-8 h-8 rounded-full bg-surface-elevated text-secondary font-bold">−</button>
+                          <span className="w-6 text-center text-sm font-bold text-primary">{q}</span>
+                          <button onClick={() => setQuickQty((p) => ({ ...p, [it.id]: Math.min(it.quantity, q + 1) }))} className="w-8 h-8 rounded-full bg-surface-elevated text-secondary font-bold">+</button>
                         </div>
                       )}
                       <button
                         onClick={() => quickSell(it)}
                         disabled={it.quantity <= 0 || sellingId === it.id}
-                        className="shrink-0 bg-teal-500 text-white text-sm font-semibold rounded-xl px-4 py-2.5 disabled:opacity-50"
+                        className="shrink-0 bg-purple-400 text-white text-sm font-semibold rounded-xl px-4 py-2.5 disabled:opacity-50"
                       >
                         {sellingId === it.id ? '…' : 'Sell'}
                       </button>
@@ -596,23 +547,23 @@ export default function LedgerScreen() {
             <div className="space-y-3 mb-5">
               {activeType !== 'withdrawal' && (
                 <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={`Item / ${activeType} description`}
-                  className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                  className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
               )}
               {activeType === 'withdrawal' && (
                 <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Note (optional)"
-                  className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                  className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
               )}
 
               {activeType === 'sale' && (
                 <div>
-                  <p className="text-[11px] text-neutral-500 font-medium mb-1.5">Sell from inventory (optional)</p>
+                  <p className="text-[11px] text-secondary font-medium mb-1.5">Sell from inventory (optional)</p>
                   {inventoryItems.length === 0 ? (
-                    <p className="text-xs text-neutral-400">No inventory items yet — this will be recorded as a manual sale.</p>
+                    <p className="text-xs text-muted">No inventory items yet — this will be recorded as a manual sale.</p>
                   ) : (
                     <div className="flex gap-1.5 overflow-x-auto pb-1">
                       <button
                         onClick={() => { setSelectedItem(null); setQty(''); setUnitPrice('') }}
-                        className={`shrink-0 px-3 py-2 rounded-xl text-xs font-medium border ${selectedItem === null ? 'bg-purple-50 border-purple-300 text-purple-700' : 'bg-white border-neutral-200 text-neutral-600'}`}
+                        className={`shrink-0 px-3 py-2 rounded-xl text-xs font-medium ${selectedItem === null ? 'bg-purple-400/10 border border-purple-400/40 text-purple-700 dark:text-purple-200' : 'bg-surface-elevated text-secondary'}`}
                       >
                         Manual
                       </button>
@@ -621,7 +572,7 @@ export default function LedgerScreen() {
                           key={it.id}
                           onClick={() => { setSelectedItem(it); setQty(''); setUnitPrice(it.sale_price ? String(it.sale_price) : '') }}
                           disabled={it.quantity <= 0}
-                          className={`shrink-0 px-3 py-2 rounded-xl text-xs font-medium border disabled:opacity-40 ${selectedItem?.id === it.id ? 'bg-purple-50 border-purple-300 text-purple-700' : 'bg-white border-neutral-200 text-neutral-600'}`}
+                          className={`shrink-0 px-3 py-2 rounded-xl text-xs font-medium disabled:opacity-40 ${selectedItem?.id === it.id ? 'bg-purple-400/10 border border-purple-400/40 text-purple-700 dark:text-purple-200' : 'bg-surface-elevated text-secondary'}`}
                         >
                           {it.name}{it.quantity <= 0 ? ' (out)' : ''}
                         </button>
@@ -634,42 +585,46 @@ export default function LedgerScreen() {
               {activeType === 'sale' && (
                 <div className="flex gap-2">
                   <div className="flex-1 relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-xs">Qty</span>
-                    <input value={qty} onChange={(e) => setQty(e.target.value)} type="number" min="1" placeholder="0"
-                      className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl pl-11 pr-3 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-xs">Qty</span>
+                    <KeypadInput value={qty} onChange={setQty} maxLength={6} keypadTitle="Quantity"
+                      placeholder="0"
+                      className="w-full bg-surface-elevated rounded-2xl pl-11 pr-3 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
                   </div>
                   <div className="flex-1 relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-xs">₦/unit</span>
-                    <input value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} type="number" placeholder="0"
-                      className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl pl-12 pr-3 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-xs">₦/unit</span>
+                    <KeypadInput value={unitPrice} onChange={setUnitPrice} allowDecimal maxLength={9} keypadTitle="Unit price"
+                      placeholder="0"
+                      className="w-full bg-surface-elevated rounded-2xl pl-12 pr-3 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
                   </div>
                 </div>
               )}
 
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400">₦</span>
-                <input
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">₦</span>
+                <KeypadInput
                   value={qtyTotal !== null ? String(qtyTotal) : amount}
-                  onChange={(e) => { if (qtyTotal === null) setAmount(e.target.value) }}
-                  type="number"
-                  readOnly={qtyTotal !== null}
+                  onChange={setAmount}
+                  allowDecimal
+                  maxLength={9}
+                  keypadTitle="Amount"
+                  disabled={qtyTotal !== null}
                   placeholder={activeType === 'withdrawal' ? 'Amount withdrawn' : activeType === 'sale' ? 'Total from qty × unit price' : 'Amount'}
-                  className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl pl-9 pr-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none disabled:opacity-60" autoFocus
+                  className="w-full bg-surface-elevated rounded-2xl pl-9 pr-4 py-3.5 text-primary placeholder:text-muted focus:outline-none disabled:opacity-60"
                 />
               </div>
 
               {activeType === 'sale' && (
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400">₦</span>
-                  <input value={cost} onChange={(e) => setCost(e.target.value)} type="number"
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">₦</span>
+                  <KeypadInput value={cost} onChange={setCost} allowDecimal maxLength={9} keypadTitle="Cost of goods sold"
                     placeholder="Cost of goods sold (for profit)"
-                    className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl pl-9 pr-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                    className="w-full bg-surface-elevated rounded-2xl pl-9 pr-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
                 </div>
               )}
 
               {activeType === 'sale' && cost.trim() !== '' && parseFloat(cost) > 0 && saleAmt > 0 && (
-                <p className="text-[11px] text-neutral-500 -mt-1">
-                  Profit on this sale: <span className="font-semibold text-teal-700">{formatNairaFull(saleAmt - parseFloat(cost))}</span>
+                <p className="text-[11px] text-secondary -mt-1">
+                  Profit on this sale: <span className="font-semibold text-teal-700 dark:text-teal-300">{formatNairaFull(saleAmt - parseFloat(cost))}</span>
                 </p>
               )}
             </div>
@@ -677,8 +632,8 @@ export default function LedgerScreen() {
             {!(activeType === 'sale' && !manualMode && inventoryItems.length > 0) && (
             <div className="flex gap-3">
               <button onClick={() => { setActiveType(null); setCost(''); setQty(''); setUnitPrice('') }}
-                className="flex-1 bg-neutral-100 text-neutral-600 font-medium rounded-2xl py-4">Cancel</button>
-              <button onClick={addEntry} disabled={saving}
+                className="flex-1 bg-surface-elevated text-secondary font-medium rounded-2xl py-4">Cancel</button>
+              <button onClick={addEntry} disabled={saving || allLocations}
                 className="flex-1 text-white font-semibold rounded-2xl py-4 disabled:opacity-50"
                 style={{ background: TYPE_META[activeType].color }}>
                 {saving ? 'Saving...' : activeType === 'withdrawal' ? 'Withdraw' : `Add ${TYPE_META[activeType].label}`}
@@ -690,7 +645,7 @@ export default function LedgerScreen() {
       )}
 
       {/* Entries — filter bar + list */}
-      <div className="px-4 mt-5">
+      <div className="px-4 mt-5 lg:px-8 lg:mt-6">
         <div className="flex items-center justify-between mb-3">
           <p className="text-secondary text-xs font-semibold tracking-wider">
             {loading ? 'Loading...' : rangePrefix + ' entries'}
@@ -701,12 +656,12 @@ export default function LedgerScreen() {
         </div>
 
         {/* Type filter chips */}
-        <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3">
+        <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3 lg:flex-wrap lg:overflow-x-visible lg:pb-0 lg:gap-2">
           {TYPE_FILTERS.map((f) => (
             <button
               key={f.key}
               onClick={() => setTypeFilter(f.key)}
-              className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${typeFilter === f.key ? 'bg-purple-400 text-white border-purple-400' : 'surface-card border-surface-border text-muted'}`}
+              className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium transition ${typeFilter === f.key ? 'bg-purple-400 text-white' : 'surface-card text-muted card-soft-sm'}`}
             >
               {f.label}
             </button>
@@ -721,45 +676,69 @@ export default function LedgerScreen() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search entries"
-              className="w-full surface-card border border-surface-border rounded-xl pl-9 pr-3 py-2.5 text-sm text-primary placeholder:text-muted focus:border-purple-400 focus:outline-none"
+              className="w-full surface-card rounded-xl pl-9 pr-3 py-2.5 text-sm text-primary placeholder:text-muted focus:ring-2 focus:ring-purple-400/40 focus:outline-none card-soft-sm"
             />
           </div>
-          <select
+          <SelectField
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value as any)}
-            className="surface-card border border-surface-border rounded-xl px-3 py-2.5 text-sm text-primary focus:border-purple-400 focus:outline-none"
-          >
-            <option value="today">Today</option>
-            <option value="week">This Week</option>
-            <option value="month">This Month</option>
-            <option value="all">All Time</option>
-          </select>
+            onChange={(next) => setDateFilter(next as any)}
+            title="Date range"
+            options={[
+              { value: 'today', label: 'Today' },
+              { value: 'week', label: 'This Week' },
+              { value: 'month', label: 'This Month' },
+              { value: 'all', label: 'All Time' },
+            ]}
+            className="surface-card rounded-xl px-3 py-2.5 text-sm text-primary focus:outline-none card-soft-sm"
+          />
+        </div>
+
+        {/* Exact date range */}
+        <div className="flex items-center gap-2 mb-4">
+          <label className="flex-1">
+            <span className="block text-[10px] text-muted mb-1">From</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => { setFromDate(e.target.value); setDateFilter('all') }}
+              className="w-full surface-card rounded-xl px-3 py-2.5 text-sm text-primary focus:outline-none card-soft-sm"
+            />
+          </label>
+          <label className="flex-1">
+            <span className="block text-[10px] text-muted mb-1">To</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => { setToDate(e.target.value); setDateFilter('all') }}
+              className="w-full surface-card rounded-xl px-3 py-2.5 text-sm text-primary focus:outline-none card-soft-sm"
+            />
+          </label>
         </div>
 
         {filteredEntries.length === 0 && !loading ? (
-          <div className="surface-card rounded-2xl p-6 text-center border border-surface-border">
+          <div className="surface-card rounded-2xl p-6 text-center card-soft">
             <p className="text-primary text-sm font-medium mb-1">No entries yet</p>
             <p className="text-muted text-xs">Tap a record button above to log your first sale, expense or withdrawal.</p>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
             {filteredEntries.map((e) => {
               const meta = e.entry_type === 'withdrawal' ? TYPE_META.withdrawal : TYPE_META[e.type]
               const isWithdrawal = e.entry_type === 'withdrawal'
               const margin = e.type === 'sale' && e.cost_kobo != null ? e.amount_kobo - e.cost_kobo : null
               return (
-                <div key={e.id} className="surface-card rounded-xl p-3 flex items-center gap-3 border border-surface-border">
+                <div key={e.id} className="surface-card rounded-xl p-3 flex items-center gap-3 card-soft-sm">
                   <span className="w-9 h-9 rounded-full flex items-center justify-center text-xs text-white" style={{ background: meta.bg }}>
                     {meta.icon}
                   </span>
                   <div className="flex-1 min-w-0">
                     <p className="text-primary text-sm font-medium truncate">{e.label}</p>
-                    <p className="text-muted text-[10px] capitalize">{isWithdrawal ? 'withdrawal' : e.type} · {new Date(e.entry_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
+                    <p className="text-muted text-[10px] capitalize">{isWithdrawal ? 'withdrawal' : e.type} · {new Date(e.entry_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                     {margin !== null && margin > 0 && (
-                      <p className="text-[10px] text-teal-700 font-medium">+{formatNairaFull(koboToNaira(margin))} profit</p>
+                      <p className="text-[10px] text-teal-700 dark:text-teal-300 font-medium">+{formatNairaFull(koboToNaira(margin))} profit</p>
                     )}
                   </div>
-                  <p className={"text-sm font-semibold " + (isWithdrawal || e.type === 'expense' ? 'text-coral-600' : 'text-teal-600')}>
+                  <p className={"text-sm font-semibold " + (isWithdrawal || e.type === 'expense' ? 'text-coral-600 dark:text-coral-300' : 'text-teal-600 dark:text-teal-300')}>
                     {isWithdrawal || e.type === 'expense' ? '-' : '+'}{formatNairaFull(koboToNaira(e.amount_kobo))}
                   </p>
                 </div>
@@ -771,18 +750,18 @@ export default function LedgerScreen() {
 
       {/* Receipt share modal */}
       {receiptFor && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setReceiptFor(null)}>
-          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto"
+        <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={() => setReceiptFor(null)}>
+          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-surface-card w-full rounded-t-3xl p-6 max-w-sm mx-auto max-h-[88vh] overflow-y-auto lg:rounded-3xl lg:max-w-lg"
             onClick={(e) => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
-            <h3 className="text-lg font-semibold text-neutral-900 mb-1">Sale receipt</h3>
-            <p className="text-neutral-500 text-xs mb-4">Share it with your customer</p>
-            <pre className="bg-neutral-100 rounded-2xl p-4 text-neutral-800 text-xs leading-relaxed whitespace-pre-wrap mb-4">{buildReceiptText(receiptFor.entry, receiptFor.business)}</pre>
+            <div className="w-10 h-1 bg-surface-border rounded-full mx-auto mb-5" />
+            <h3 className="text-lg font-semibold text-primary mb-1">Sale receipt</h3>
+            <p className="text-secondary text-xs mb-4">Share it with your customer</p>
+            <pre className="bg-surface-elevated rounded-2xl p-4 text-primary text-xs leading-relaxed whitespace-pre-wrap mb-4">{buildReceiptText(receiptFor.entry, receiptFor.business)}</pre>
             <div className="space-y-2">
               <button onClick={shareReceipt} className="w-full bg-teal-400 text-white font-semibold rounded-2xl py-3.5">
                 Share receipt
               </button>
-              <button onClick={() => setReceiptFor(null)} className="w-full bg-neutral-100 text-neutral-700 font-semibold rounded-2xl py-3.5">
+              <button onClick={() => setReceiptFor(null)} className="w-full bg-surface-elevated text-secondary font-semibold rounded-2xl py-3.5">
                 Done
               </button>
             </div>

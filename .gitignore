@@ -1,3 +1,4 @@
+*.code-workspace
 *.log
 .DS_Store
 .env
@@ -12,11 +13,13 @@
 /.vscode
 /.zed
 /auth.json
+/app/cred.md
 /node_modules
 **/node_modules
 /public/build
 /public/hot
 /public/storage
+/public/uploads/
 /storage/*.key
 /storage/pail
 /vendor

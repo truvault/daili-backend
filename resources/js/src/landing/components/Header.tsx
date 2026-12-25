@@ -62,7 +62,7 @@ export default function Header() {
       name: 'contact',
       label: 'Contact',
       items: [
-        { to: 'mailto:support@dailiteam.com', label: 'Email Us', icon: '✉️', external: true },
+        { to: 'mailto:support@daililife.site', label: 'Email Us', icon: '✉️', external: true },
         { to: 'tel:+2348130921685', label: 'Call: 08130921685', icon: '📞', external: true },
         { to: 'https://chat.whatsapp.com/ENbMnULy7sW7q1gzW3ODGU', label: 'WhatsApp Community', icon: '💬', external: true },
         { to: 'https://t.me/+ZUadcvgWBVhmOTJk', label: 'Telegram Community', icon: '📱', external: true },
@@ -109,7 +109,7 @@ export default function Header() {
       title: 'Contact',
       icon: '📞',
       items: [
-        { to: 'mailto:support@dailiteam.com', label: 'Email Us', icon: '✉️', external: true },
+        { to: 'mailto:support@daililife.site', label: 'Email Us', icon: '✉️', external: true },
         { to: 'tel:+2348130921685', label: 'Call: 08130921685', icon: '📞', external: true },
         { to: 'https://chat.whatsapp.com/ENbMnULy7sW7q1gzW3ODGU', label: 'WhatsApp Community', icon: '💬', external: true },
         { to: 'https://t.me/+ZUadcvgWBVhmOTJk', label: 'Telegram Community', icon: '📱', external: true },

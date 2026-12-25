@@ -71,7 +71,7 @@ export default function TermsPage() {
             <section className="legal__section" id="payments">
               <h2>5. Payments & Fees</h2>
               <p>Certain Services may involve fees (e.g., transaction fees, withdrawal fees, subscription fees). Fees are disclosed before you confirm any transaction. We reserve the right to change fees with reasonable notice.</p>
-              <p>All payments are processed through our regulated payment partners (Paystack, Flutterwave, Monnify). Daili does not directly process or store card details.</p>
+              <p>All payments are processed through our regulated banking partners. Daili does not directly process or store card details.</p>
             </section>
             <section className="legal__section" id="user-content">
               <h2>6. User Content</h2>
@@ -118,7 +118,7 @@ export default function TermsPage() {
               <div className="legal__contact">
                 <p><strong>Daili Technologies Limited</strong></p>
                 <p>RC 9610035</p>
-                <p>Email: support@dailiteam.com</p>
+                <p>Email: support@daililife.site</p>
                 <p>Phone: 08130921685</p>
               </div>
             </section>

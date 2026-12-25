@@ -3,12 +3,15 @@ import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { businessApi, type LevyReceipt, type LevyIncident, type LevyPattern } from '../../services/api'
 import { formatNaira, koboToNaira, timeAgo, formatDate } from '../../utils/format'
-import { useAuthStore, useBusinessStore } from '../../store'
+import { useAuthStore, useBusinessStore, useTenantStore } from '../../store'
 import { FeaturePage } from '../../components/layout/FeaturePage'
+import { WriteLocationNotice } from '../../components/tenancy/WriteLocationNotice'
+import KeypadInput from '../../components/ui/KeypadInput'
 
 export default function ShieldScreen() {
   const { user } = useAuthStore()
   const { profile } = useBusinessStore()
+  const allLocations = useTenantStore((s) => !!s.context?.all_locations)
   const [receipts, setReceipts] = useState<LevyReceipt[]>([])
   const [incidents, setIncidents] = useState<LevyIncident[]>([])
   const [patterns, setPatterns] = useState<LevyPattern[]>([])
@@ -40,6 +43,7 @@ export default function ShieldScreen() {
   useEffect(() => { load() }, [])
 
   const genReceipt = async () => {
+    if (allLocations) { toast.error('Select one location to generate a receipt.'); return }
     setSaving(true)
     try {
       const { data } = await businessApi.shield.receipt({
@@ -56,6 +60,7 @@ export default function ShieldScreen() {
   }
 
   const reportIncident = async () => {
+    if (allLocations) { toast.error('Select one location to report an incident.'); return }
     const amt = parseFloat(iAmount)
     if (!amt || amt <= 0) { toast.error('Enter the amount demanded'); return }
     setSaving(true)
@@ -78,10 +83,11 @@ export default function ShieldScreen() {
   return (
     <div className="pb-6">
       <FeaturePage feature="shield" subtitle={profile?.business_name ? `${profile.business_name} · digital levy receipts` : undefined}>
-        <div className="px-4 pt-4">
+        <div className="px-4 pt-4 lg:mx-auto lg:max-w-6xl lg:px-8 lg:pt-6 lg:pb-10">
+          <WriteLocationNotice />
           <div className="grid grid-cols-2 gap-3">
-            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setShowReceipt(true)}
-              className="relative bg-gradient-to-br from-teal-500 to-teal-700 rounded-2xl p-4 text-left overflow-hidden shadow-lg">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => { if (allLocations) { toast.error('Select one location to generate a receipt.'); return } setShowReceipt(true) }} disabled={allLocations}
+              className="relative bg-gradient-to-br from-teal-500 to-teal-700 rounded-2xl p-4 text-left overflow-hidden shadow-lg disabled:opacity-40">
               <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/4" />
               <div className="relative z-10">
                 <span className="w-10 h-10 rounded-xl flex items-center justify-center text-white mb-2 bg-white/20">✓</span>
@@ -89,8 +95,8 @@ export default function ShieldScreen() {
                 <p className="text-teal-100 text-[10px] mt-0.5">Proof of compliance</p>
               </div>
             </motion.button>
-            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setShowIncident(true)}
-              className="relative bg-gradient-to-br from-coral-500 to-coral-800 rounded-2xl p-4 text-left overflow-hidden shadow-lg">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => { if (allLocations) { toast.error('Select one location to report an incident.'); return } setShowIncident(true) }} disabled={allLocations}
+              className="relative bg-gradient-to-br from-coral-400 to-coral-800 rounded-2xl p-4 text-left overflow-hidden shadow-lg disabled:opacity-40">
               <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/4" />
               <div className="relative z-10">
                 <span className="w-10 h-10 rounded-xl flex items-center justify-center text-white mb-2 bg-white/20">⚠</span>
@@ -108,9 +114,9 @@ export default function ShieldScreen() {
             ) : receipts.length === 0 ? (
               <p className="text-muted text-sm">No receipts yet.</p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
                 {receipts.slice(0, 5).map((r) => (
-                  <div key={r.id} className="surface-card rounded-xl p-3 border border-surface-border flex items-center justify-between">
+                  <div key={r.id} className="surface-card rounded-xl p-3 card-soft-sm flex items-center justify-between">
                     <div>
                       <p className="text-[11px] font-bold text-teal-400">VERIFIED · PAID</p>
                       <p className="text-muted text-xs mt-0.5">Ref #{r.reference_code}</p>
@@ -141,7 +147,7 @@ export default function ShieldScreen() {
           <div className="mt-5">
             <p className="text-secondary text-xs font-semibold tracking-wider mb-2">Nearby reports (7 days)</p>
             {patterns.length > 0 && (
-              <div className="space-y-2 mb-3">
+              <div className="space-y-2 mb-3 lg:grid lg:grid-cols-2 lg:gap-2 lg:space-y-0">
                 {patterns.map((p, i) => (
                   <div key={i} className="rounded-xl px-3 py-2.5 border border-coral-400/40 bg-coral-400/10">
                     <div className="flex items-center gap-2">
@@ -156,9 +162,9 @@ export default function ShieldScreen() {
             {incidents.length === 0 && !loading ? (
               <p className="text-muted text-sm">No community reports yet.</p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
                 {incidents.slice(0, 10).map((inc, i) => (
-                  <div key={i} className="surface-card rounded-xl p-3 border border-surface-border">
+                  <div key={i} className="surface-card rounded-xl p-3 card-soft-sm">
                     <div className="flex items-start gap-3">
                       <span className="text-coral-400">⚠</span>
                       <div className="flex-1">
@@ -179,21 +185,25 @@ export default function ShieldScreen() {
 
       {/* Receipt gen modal */}
       {showReceipt && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setShowReceipt(false)}>
-          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto"
+        <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={() => setShowReceipt(false)}>
+          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-surface-card w-full rounded-t-3xl p-6 max-w-sm mx-auto max-h-[88vh] overflow-y-auto lg:rounded-3xl lg:w-full lg:max-w-lg"
             onClick={(e) => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
-            <h3 className="text-lg font-semibold text-neutral-900 mb-4">Generate payment receipt</h3>
+            <div className="flex items-center justify-between mb-5">
+              <div className="w-10 h-1 bg-surface-border rounded-full" />
+              <button onClick={() => setShowReceipt(false)} className="w-8 h-8 -mr-2 flex items-center justify-center rounded-full bg-surface-elevated text-secondary text-sm" aria-label="Close">✕</button>
+            </div>
+            <h3 className="text-lg font-semibold text-primary mb-4">Generate payment receipt</h3>
             <div className="space-y-3 mb-5">
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400">₦</span>
-                <input value={rAmount} onChange={(e) => setRAmount(e.target.value)} type="number" placeholder="Amount paid (optional)"
-                  className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-9 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">₦</span>
+                <KeypadInput value={rAmount} onChange={setRAmount} allowDecimal maxLength={9} keypadTitle="Amount paid"
+                  placeholder="Amount paid (optional)"
+                  className="w-full bg-surface-elevated rounded-2xl px-9 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
               </div>
               <input value={rDemander} onChange={(e) => setRDemander(e.target.value)} placeholder="Who demanded (optional)"
-                className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
               <input value={rLocation} onChange={(e) => setRLocation(e.target.value)} placeholder="Location (optional)"
-                className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
             </div>
             <button onClick={genReceipt} disabled={saving} className="w-full bg-teal-400 text-white font-semibold rounded-2xl py-4 disabled:opacity-50">
               Generate verified receipt
@@ -204,22 +214,26 @@ export default function ShieldScreen() {
 
       {/* Incident modal */}
       {showIncident && (
-        <div className="fixed inset-0 bg-black/70 flex items-end z-50" onClick={() => setShowIncident(false)}>
-          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-white w-full rounded-t-3xl p-6 max-w-sm mx-auto"
+        <div className="fixed inset-0 bg-black/70 flex items-end z-50 lg:items-center lg:p-6" onClick={() => setShowIncident(false)}>
+          <motion.div initial={{ y: 100 }} animate={{ y: 0 }} className="bg-surface-card w-full rounded-t-3xl p-6 max-w-sm mx-auto max-h-[88vh] overflow-y-auto lg:rounded-3xl lg:w-full lg:max-w-lg"
             onClick={(e) => e.stopPropagation()}>
-            <div className="w-10 h-1 bg-neutral-200 rounded-full mx-auto mb-5" />
-            <h3 className="text-lg font-semibold text-neutral-900 mb-4">Report a levy demand</h3>
+            <div className="flex items-center justify-between mb-5">
+              <div className="w-10 h-1 bg-surface-border rounded-full" />
+              <button onClick={() => setShowIncident(false)} className="w-8 h-8 -mr-2 flex items-center justify-center rounded-full bg-surface-elevated text-secondary text-sm" aria-label="Close">✕</button>
+            </div>
+            <h3 className="text-lg font-semibold text-primary mb-4">Report a levy demand</h3>
             <div className="space-y-3 mb-5">
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400">₦</span>
-                <input value={iAmount} onChange={(e) => setIAmount(e.target.value)} type="number" placeholder="Amount demanded"
-                  className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-9 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">₦</span>
+                <KeypadInput value={iAmount} onChange={setIAmount} allowDecimal maxLength={9} keypadTitle="Amount demanded"
+                  placeholder="Amount demanded"
+                  className="w-full bg-surface-elevated rounded-2xl px-9 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
               </div>
               <input value={iDemander} onChange={(e) => setIDemander(e.target.value)} placeholder="Who demanded"
-                className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
+                className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
               <input value={iLocation} onChange={(e) => setILocation(e.target.value)} placeholder="Location"
-                className="w-full bg-neutral-100 border border-neutral-200 rounded-2xl px-4 py-3.5 text-neutral-900 placeholder:text-neutral-400 focus:border-purple-400 focus:outline-none" />
-              <p className="text-neutral-500 text-[10px]">Your report is anonymous. It helps other businesses in your area.</p>
+                className="w-full bg-surface-elevated rounded-2xl px-4 py-3.5 text-primary placeholder:text-muted focus:outline-none" />
+              <p className="text-secondary text-[10px]">Your report is anonymous. It helps other businesses in your area.</p>
             </div>
             <button onClick={reportIncident} disabled={saving} className="w-full bg-coral-400 text-white font-semibold rounded-2xl py-4 disabled:opacity-50">
               Report to community
@@ -232,45 +246,45 @@ export default function ShieldScreen() {
       {newReceipt && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50" onClick={() => setNewReceipt(null)}>
           <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-            className="bg-white rounded-2xl p-6 w-[320px] max-w-sm mx-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            className="bg-surface-card rounded-2xl p-6 w-[320px] max-w-sm mx-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="text-center mb-4">
-              <p className="text-[11px] font-bold text-[#D85A30] tracking-widest">DAILI · BUSINESS HEALTH</p>
-              <p className="text-lg font-bold text-[#1D9E75] mt-1">VERIFIED · PAID</p>
+              <p className="text-[11px] font-bold text-coral-400 tracking-widest">DAILI · BUSINESS HEALTH</p>
+              <p className="text-lg font-bold text-teal-400 mt-1">VERIFIED · PAID</p>
             </div>
-            <div className="border-2 border-dashed border-[#e2e4ea] rounded-xl p-4 mb-4">
+            <div className="border-2 border-dashed border-surface-border rounded-xl p-4 mb-4">
               <div className="flex justify-between text-sm mb-2">
-                <span className="text-gray-500">Date</span>
-                <span className="font-medium text-gray-800">{new Date(newReceipt.paid_at).toLocaleString('en-NG')}</span>
+                <span className="text-muted">Date</span>
+                <span className="font-medium text-primary">{new Date(newReceipt.paid_at).toLocaleString('en-NG')}</span>
               </div>
               <div className="flex justify-between text-sm mb-2">
-                <span className="text-gray-500">Ref #</span>
-                <span className="font-mono font-bold text-gray-800">{newReceipt.reference_code}</span>
+                <span className="text-muted">Ref #</span>
+                <span className="font-mono font-bold text-primary">{newReceipt.reference_code}</span>
               </div>
               <div className="flex justify-between text-sm mb-2">
-                <span className="text-gray-500">Business</span>
-                <span className="font-medium text-gray-800">{initials} · {user?.full_name?.split(' ')[0]}</span>
+                <span className="text-muted">Business</span>
+                <span className="font-medium text-primary">{initials} · {user?.full_name?.split(' ')[0]}</span>
               </div>
               {newReceipt.amount_kobo != null && (
                 <div className="flex justify-between text-sm mb-2">
-                  <span className="text-gray-500">Amount</span>
-                  <span className="font-medium text-gray-800">{formatNaira(koboToNaira(newReceipt.amount_kobo))}</span>
+                  <span className="text-muted">Amount</span>
+                  <span className="font-medium text-primary">{formatNaira(koboToNaira(newReceipt.amount_kobo))}</span>
                 </div>
               )}
               {newReceipt.demander && (
                 <div className="flex justify-between text-sm mb-2">
-                  <span className="text-gray-500">Demander</span>
-                  <span className="font-medium text-gray-800">{newReceipt.demander}</span>
+                  <span className="text-muted">Demander</span>
+                  <span className="font-medium text-primary">{newReceipt.demander}</span>
                 </div>
               )}
               {newReceipt.location && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">Location</span>
-                  <span className="font-medium text-gray-800">{newReceipt.location}</span>
+                  <span className="text-muted">Location</span>
+                  <span className="font-medium text-primary">{newReceipt.location}</span>
                 </div>
               )}
             </div>
-            <p className="text-center text-[10px] text-gray-400 mb-4">This confirms compliance with the payment requirement. Cannot be edited.</p>
-            <button onClick={() => setNewReceipt(null)} className="w-full bg-[#1D9E75] text-white font-semibold rounded-xl py-3">
+            <p className="text-center text-[10px] text-muted mb-4">This confirms compliance with the payment requirement. Cannot be edited.</p>
+            <button onClick={() => setNewReceipt(null)} className="w-full bg-teal-400 text-white font-semibold rounded-xl py-3">
               Done
             </button>
           </motion.div>

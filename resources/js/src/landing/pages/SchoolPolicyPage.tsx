@@ -128,7 +128,7 @@ export default function SchoolPolicyPage() {
               <div className="legal__contact">
                 <p>Dailibly School of Digital Engineering</p>
                 <p>Daili Technologies Limited (RC 9610035)</p>
-                <p>Email: school@dailiteam.com</p>
+                <p>Email: school@daililife.site</p>
                 <p>Phone: 08130921685</p>
               </div>
             </section>

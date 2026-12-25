@@ -23,10 +23,26 @@ function firebaseConfig(): Record<string, string> {
 }
 
 async function registerWorkers() {
-  if (!('serviceWorker' in navigator) || !window.isSecureContext) return
+  if (!('serviceWorker' in navigator)) return
+
+  // In development an old service worker can pin stale module URLs and
+  // break HMR (e.g. referencing removed components). Clear it.
+  if (import.meta.env.DEV) {
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(registrations.map((registration) => registration.unregister()))
+      const cacheKeys = await caches.keys()
+      await Promise.all(cacheKeys.map((key) => caches.delete(key)))
+    } catch { /* best effort */ }
+
+    return
+  }
+
+  if (!window.isSecureContext) return
 
   try {
-    await navigator.serviceWorker.register('/sw.js')
+    const registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+    registration.update()
   } catch { /* offline cache is optional */ }
 
   if (isFirebaseConfigured() && FIREBASE_BROWSER_SENDER) {

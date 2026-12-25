@@ -111,7 +111,7 @@ export default function ProductPolicyPage() {
               <p>Public API not currently available. Contact us for partnership inquiries.</p>
               <h3>Support</h3>
               <div className="legal__contact">
-                <p>Email: support@dailiteam.com</p>
+                <p>Email: support@daililife.site</p>
                 <p>Phone: 08130921685</p>
                 <p>WhatsApp: <a href="https://chat.whatsapp.com/ENbMnULy7sW7q1gzW3ODGU">Community</a></p>
                 <p>Hours: Mon–Fri 9am–6pm WAT</p>

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Streak extends Model
 {
@@ -20,11 +21,14 @@ class Streak extends Model
 
     public function isAtRisk(): bool
     {
-        if (!$this->last_saved_date) return $this->current_streak > 0;
-        return !$this->last_saved_date->isToday() && $this->current_streak > 0;
+        if (! $this->last_saved_date) {
+            return $this->current_streak > 0;
+        }
+
+        return ! $this->last_saved_date->isToday() && $this->current_streak > 0;
     }
 
-    public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }

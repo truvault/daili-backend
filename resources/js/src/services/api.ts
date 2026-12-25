@@ -1,10 +1,20 @@
 import axios from 'axios'
-import { useAuthStore } from '../store'
+import qs from 'qs'
+import { useAuthStore, useTenantStore } from '../store'
 
 // ── Axios instance ─────────────────────────────────────────────────────────
 const api = axios.create({
-  baseURL: '/api/v1',
-  headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  baseURL: import.meta.env.VITE_API_URL || 'https://api.daililife.site/api/v1',
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+  transformRequest: [(data) => {
+    if (data instanceof FormData) return data
+    if (typeof data === 'object' && data !== null)
+      return qs.stringify(data, {
+        arrayFormat: 'brackets',
+        filter: (_prefix, value) => (typeof value === 'boolean' ? Number(value) : value),
+      })
+    return data
+  }],
 })
 
 // Attach token - try store first, then localStorage
@@ -19,6 +29,17 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+
+  const tenant = useTenantStore.getState()
+  if (tenant.context?.business?.id) {
+    config.headers['X-Business-Id'] = tenant.context.business.id
+    if (tenant.context.all_locations) {
+      config.headers['X-Location-Id'] = 'all'
+    } else if (tenant.context.location?.id) {
+      config.headers['X-Location-Id'] = tenant.context.location.id
+    }
+  }
+
   return config
 })
 
@@ -27,14 +48,20 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      const isLoginPage = window.location.pathname?.includes('login')
-      const hasToken = localStorage.getItem('daili_token')
-      
-      // Only redirect if we have a token (meaning we're authenticated) but got 401
-      // This prevents redirect loop during login flow
-      if (hasToken && !isLoginPage) {
-        localStorage.removeItem('daili_token')
-        window.location.href = '/login'
+      const isLoginPage =
+        window.location.pathname?.includes('login') || window.location.pathname?.includes('register')
+      const { token, isAuthenticated } = useAuthStore.getState()
+      const hasToken = !!token || !!localStorage.getItem('daili_token')
+
+      // Only redirect if we have a token (meaning we're authenticated) but got 401.
+      // Log out FIRST to wipe the persisted session (isAuthenticated + token), so a
+      // stale/expired 401 lands on login instead of bouncing between /login and
+      // /app/home forever.
+      if (hasToken || isAuthenticated) {
+        if (!isLoginPage) {
+          useAuthStore.getState().logout()
+          window.location.replace('/login')
+        }
       }
     }
     return Promise.reject(err)
@@ -51,17 +78,32 @@ export interface User {
   email?: string
   bvn?: string
   nin?: string
+  date_of_birth?: string | null
+  gender?: string | null
+  address_line_1?: string | null
+  address_line_2?: string | null
+  city?: string | null
+  state?: string | null
+  postal_code?: string | null
+  country?: string | null
   preferred_language: 'english' | 'igbo' | 'yoruba' | 'hausa' | 'pidgin'
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected'
+  kyc_provider?: string | null
+  kyc_level?: string | null
+  kyc_rejection_reason?: string | null
   temp_lock_minutes?: number
   avatar_url?: string | null
   is_pin_set?: boolean
+  is_support_agent?: boolean
 }
 
 export interface Wallet {
   total_balance: number
   saved_amount: number
   available_balance: number
+  anchor_inflow?: number
+  anchor_outflow?: number
+  provider?: string
 }
 
 export interface Streak {
@@ -80,17 +122,67 @@ export interface SavingsGoal {
   deadline: string | null
   daily_needed: number | null
   status: 'active' | 'completed' | 'paused' | 'cancelled'
+  lock_type?: 'soft' | 'hard' | null
+  is_locked?: boolean
+  is_soft_locked?: boolean
+  is_hard_locked?: boolean
+  terms_accepted?: boolean
+  withdrawal_fee_percent?: number
 }
 
 export interface Transaction {
   id: string
-  type: 'deposit' | 'withdrawal' | 'save' | 'unsave' | 'auto_save'
+  type: 'deposit' | 'withdrawal' | 'save' | 'unsave' | 'auto_save' | 'transfer' | 'reversal' | 'vtu'
   amount_kobo: number
   amount: number
   status: 'pending' | 'completed' | 'failed'
   reference: string
   description: string
+  metadata?: Record<string, any> | null
   created_at: string
+}
+
+export type VtuCategory = 'airtime' | 'data' | 'electricity' | 'cable'
+
+export interface VtuBiller {
+  id: string
+  name: string
+  slug: string
+  category: string
+}
+
+export interface VtuProduct {
+  id: string
+  type: string
+  name: string
+  slug: string
+  price_type: 'Fixed' | 'Range' | string
+  min_kobo: number
+  max_kobo: number
+  currency: string
+}
+
+export interface VtuCustomerValidation {
+  customer_name: string
+  customer_number: string
+  customer_address: string
+}
+
+export interface VtuPurchase {
+  category: VtuCategory
+  biller_id: string
+  product_slug?: string
+  phone_number: string
+  customer_reference?: string
+  customer_name?: string
+  customer_address?: string
+  meter_type?: string
+  subscription_type?: string
+  amount?: number
+  selling_price?: number
+  buyer_name?: string
+  pin: string
+  idempotency_key?: string
 }
 
 export interface AutoSaveConfig {
@@ -98,8 +190,17 @@ export interface AutoSaveConfig {
   daily_amount_kobo: number
   daily_amount: number
   is_active: boolean
+  frequency?: 'daily' | 'weekly' | 'monthly'
   next_run_at: string | null
   goal_id: string | null
+}
+
+export interface ResolvedUser {
+  id: string
+  full_name: string
+  phone?: string
+  email?: string
+  avatar_url?: string | null
 }
 
 export interface VirtualAccount {
@@ -139,6 +240,140 @@ export interface DashboardData {
   virtual_account: VirtualAccount | null
 }
 
+// ── Tenancy API ────────────────────────────────────────────────────────────
+export interface TenantLocation {
+  id: string
+  business_id: string
+  name: string
+  code: string
+  address: string | null
+  phone: string | null
+  is_active: boolean
+}
+
+export interface TenantBusiness {
+  id: string
+  name: string
+  slug: string
+  business_type: string | null
+  currency: string
+  timezone: string
+  is_active: boolean
+  role: string
+  is_owner: boolean
+  locations: TenantLocation[]
+}
+
+export interface TenantContextData {
+  business: TenantBusiness | null
+  location: TenantLocation | null
+  all_locations: boolean
+  role: string | null
+  permissions: string[]
+  can_view_consolidated: boolean
+  locations: TenantLocation[]
+  businesses: TenantBusiness[]
+}
+
+export interface BusinessMember {
+  id: string
+  business_id: string
+  user_id: string
+  role: string
+  status: 'active' | 'suspended'
+  joined_at: string | null
+  user: {
+    id: string
+    full_name: string
+    email: string | null
+    phone: string | null
+    avatar_url: string | null
+  } | null
+  locations: TenantLocation[]
+}
+
+export interface BusinessInvitationItem {
+  id: string
+  email: string
+  role: string
+  location_id: string | null
+  location_ids: string[]
+  expires_at: string | null
+  accepted_at: string | null
+  created_at: string | null
+}
+
+export interface PendingInvitation {
+  id: string
+  business: { id: string; name: string } | null
+  role: string
+  location: TenantLocation | null
+  expires_at: string | null
+}
+
+export interface MemberRoleOption {
+  key: string
+  label: string
+}
+
+export interface ConsolidatedReport {
+  report: FinancialReport
+  locations: {
+    location: { id: string; name: string; code: string | null }
+    report: FinancialReport
+  }[]
+}
+
+export const contextApi = {
+  get: () => api.get<TenantContextData>('/auth/context'),
+  switch: (data: { business_id: string; location_id?: string | null }) =>
+    api.post<TenantContextData>('/auth/context/switch', data),
+}
+
+export const locationsApi = {
+  list: () => api.get<{ locations: TenantLocation[] }>('/business/locations'),
+  create: (data: { name: string; code?: string; address?: string; phone?: string }) =>
+    api.post<{ location: TenantLocation }>('/business/locations', data),
+  update: (id: string, data: Partial<{ name: string; code: string; address: string; phone: string; is_active: boolean }>) =>
+    api.put<{ location: TenantLocation }>(`/business/locations/${id}`, data),
+  remove: (id: string) => api.delete<{ message: string }>(`/business/locations/${id}`),
+}
+
+export const membersApi = {
+  list: () =>
+    api.get<{ members: BusinessMember[]; invitations: BusinessInvitationItem[]; roles: MemberRoleOption[] }>('/business/members'),
+  invite: (data: { email: string; role: string; location_ids?: string[] }) =>
+    api.post<{ invitation: BusinessInvitationItem; token: string; message: string }>('/business/members', data),
+  update: (id: string, data: { role?: string; status?: 'active' | 'suspended'; location_ids?: string[] }) =>
+    api.put<{ member: BusinessMember }>(`/business/members/${id}`, data),
+  remove: (id: string) => api.delete<{ message: string }>(`/business/members/${id}`),
+}
+
+export const invitationsApi = {
+  pending: () => api.get<{ invitations: PendingInvitation[] }>('/business/invitations/pending'),
+  accept: (token: string) =>
+    api.post<{ member: BusinessMember; business: { id: string; name: string } }>('/business/invitations/accept', { token }),
+}
+
+export interface AuditLogItem {
+  id: string
+  action: string
+  subject_type: string | null
+  subject_id: string | null
+  location_id: string | null
+  actor: { id: string; full_name: string } | null
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  meta: Record<string, unknown> | null
+  ip: string | null
+  created_at: string | null
+}
+
+export const auditApi = {
+  list: (params?: { location_id?: string; action?: string }) =>
+    api.get<{ logs: AuditLogItem[] }>('/business/audit', { params }),
+}
+
 // ── Auth API ───────────────────────────────────────────────────────────────
 export const authApi = {
   requestOtp: (email: string, intent?: 'login' | 'registration') =>
@@ -150,7 +385,7 @@ export const authApi = {
   verifyOtp: (email: string, code: string, purpose: string) =>
     api.post<{ token?: string; temp_token?: string; user?: User }>('/auth/verify-otp', { email, code, purpose }),
 
-  register: (data: { email: string; password: string; full_name: string; phone: string; pin?: string; pin_confirmation?: string; preferred_language?: string }) =>
+  register: (data: { email: string; password: string; full_name: string; phone: string; pin?: string; pin_confirmation?: string; preferred_language?: string; temp_token: string }) =>
     api.post<{ token: string; user: User }>('/auth/register', data),
 
   google: (data: { google_id_token: string; full_name?: string }) =>
@@ -176,6 +411,22 @@ export const authApi = {
 // ── Dashboard API ──────────────────────────────────────────────────────────
 export const dashboardApi = {
   get: () => api.get<DashboardData>('/dashboard'),
+  recentActivity: (limit = 30) => api.get<{ activities: ActivityItem[] }>('/activity/recent', { params: { limit } }),
+}
+
+export interface ActivityItem {
+  id: string
+  stream: 'wallet' | 'ledger' | 'inventory' | 'credit'
+  type: string
+  title: string
+  subtitle: string
+  amount_kobo: number
+  direction: 'in' | 'out' | 'neutral'
+  status: string
+  feature: string
+  location_name: string | null
+  origin: string | null
+  created_at: string
 }
 
 // ── Wallet API ─────────────────────────────────────────────────────────────
@@ -195,6 +446,9 @@ export const walletApi = {
 
   resolve: (account_number: string, bank_code: string, save_beneficiary = false) =>
     api.post<ResolvedAccount>('/wallet/resolve', { account_number, bank_code, save_beneficiary }),
+
+  resolveUser: (recipient: string) =>
+    api.post<{ user: ResolvedUser }>('/wallet/resolve-user', { recipient }),
 
   withdraw: (amount: number, pin: string, options: {
     source: 'wallet' | 'goal'
@@ -230,11 +484,41 @@ export const walletApi = {
       goal_id: options.goal_id,
     }),
 
-  fund: (amount: number) =>
-      api.post<{ message: string; wallet: Wallet }>('/wallet/fund', { amount }),
+  send: (amount: number, pin: string, options: {
+    recipient: string
+    source: 'wallet' | 'saved' | 'goal'
+    goal_id?: string
+  }) =>
+    api.post<{ transaction: Transaction; wallet: Wallet; message: string }>('/wallet/send', {
+      amount,
+      pin,
+      recipient: options.recipient,
+      source: options.source,
+      goal_id: options.goal_id,
+    }),
 }
 
 // ── Goals API ──────────────────────────────────────────────────────────────
+export const vtuApi = {
+  billers: (category: VtuCategory) =>
+    api.get<{ billers: VtuBiller[] }>('/vtu/billers', { params: { category } }),
+
+  products: (billerId: string) =>
+    api.get<{ products: VtuProduct[] }>(`/vtu/billers/${encodeURIComponent(billerId)}/products`),
+
+  validateCustomer: (data: {
+    category: 'electricity' | 'cable'
+    biller_id: string
+    product_slug: string
+    customer_reference: string
+  }) => api.post<VtuCustomerValidation>('/vtu/validate-customer', data),
+
+  transactions: () => api.get<{ transactions: Transaction[] }>('/vtu/transactions'),
+
+  purchase: (data: VtuPurchase) =>
+    api.post<{ transaction: Transaction; message: string }>('/vtu/purchase', data),
+}
+
 export const goalsApi = {
   list: () => api.get<{ goals: SavingsGoal[] }>('/goals'),
 
@@ -250,7 +534,7 @@ export const goalsApi = {
 export const autoSaveApi = {
   get: () => api.get<{ config: AutoSaveConfig | null }>('/auto-save'),
 
-  update: (data: { daily_amount: number; is_active: boolean; goal_id?: string }) =>
+  update: (data: { daily_amount: number; is_active: boolean; goal_id: string; frequency?: 'daily' | 'weekly' | 'monthly' }) =>
     api.put<{ config: AutoSaveConfig }>('/auto-save', data),
 }
 
@@ -291,8 +575,23 @@ export const profileApi = {
     api.post<{ valid: boolean }>('/profile/verify-pin', { pin }),
 
   // KYC
-  updateKYC: (data: { bvn: string; nin?: string; account_number?: string; bank_code?: string }) =>
-    api.put<{ user: User; matched?: boolean; message?: string }>('/profile/kyc', data),
+  getKYC: () =>
+    api.get<{ user: User; kyc: { status: string; provider?: string | null; level?: string | null; profile_complete: boolean } }>('/profile/kyc'),
+  submitKYC: (data: {
+    bvn: string
+    date_of_birth: string
+    gender: string
+    address_line_1: string
+    address_line_2?: string
+    city: string
+    state: string
+    postal_code?: string
+    country?: string
+    document_type?: string
+    document_number?: string
+    document_expiry?: string
+  }) => api.put<{ user: User; kyc_status: string; message?: string }>('/profile/kyc', data),
+  syncKYC: () => api.post<{ user: User; kyc_status: string }>('/profile/kyc/sync'),
 
   // Bank accounts
   bankAccounts: {
@@ -567,7 +866,7 @@ export const businessApi = {
     list: () => api.get<InventoryList>('/business/inventory'),
     create: (data: { name: string; sku?: string; unit?: string; cost_price: number; sale_price: number; quantity?: number; low_stock_threshold?: number }) =>
       api.post<{ item: InventoryItem }>('/business/inventory', data),
-    update: (id: string, data: Partial<{ name: string; sku: string; unit: string; cost_price: number; sale_price: number; low_stock_threshold: number }>) =>
+    update: (id: string, data: Partial<{ name: string; sku: string; unit: string; cost_price: number; sale_price: number; quantity: number; low_stock_threshold: number }>) =>
       api.put<{ item: InventoryItem }>(`/business/inventory/${id}`, data),
     remove: (id: string) => api.delete(`/business/inventory/${id}`),
     restock: (id: string, data: { quantity: number; cost_price?: number; note?: string }) =>
@@ -606,4 +905,104 @@ export const businessApi = {
 
   insights: () =>
     api.get<{ insights: Insights }>('/business/insights'),
+
+  consolidatedReport: (period: 'today' | 'week' | 'month' | 'year' = 'month') =>
+    api.get<ConsolidatedReport>('/business/reports/consolidated', { params: { period } }),
+}
+
+// ── In-app support API ─────────────────────────────────────────────────────
+export type SupportStatus = 'open' | 'pending' | 'resolved' | 'closed'
+export type SupportPriority = 'low' | 'normal' | 'high' | 'urgent'
+
+export interface SupportAttachment {
+  id: string
+  ticket_id: string
+  message_id: string | null
+  original_name: string
+  mime_type: string | null
+  size: number
+  created_at: string | null
+}
+
+export interface SupportMessage {
+  id: string
+  ticket_id: string
+  sender_id: string | null
+  sender_type: 'user' | 'agent' | 'system'
+  sender?: { id: string; full_name: string; is_support_agent?: boolean } | null
+  body: string
+  is_internal: boolean
+  attachments: SupportAttachment[]
+  created_at: string | null
+}
+
+export interface SupportTicket {
+  id: string
+  user_id: string
+  reference: string
+  subject: string
+  category: string
+  priority: SupportPriority
+  status: SupportStatus
+  assigned_to: string | null
+  last_reply_at: string | null
+  closed_at: string | null
+  created_at: string | null
+  updated_at: string | null
+  user?: Pick<User, 'id' | 'full_name' | 'email' | 'phone'> & { kyc_status?: string }
+  assignee?: { id: string; full_name: string; email: string | null } | null
+  messages?: SupportMessage[]
+  latest_message?: SupportMessage | null
+  messages_count?: number
+  attachments?: SupportAttachment[]
+}
+
+function supportForm(fields: Record<string, string | number | boolean | undefined | null>, files: File[] = []) {
+  const form = new FormData()
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) form.append(key, String(value))
+  })
+  files.forEach((file) => form.append('attachments[]', file))
+  return form
+}
+
+export const supportApi = {
+  list: () => api.get<{ tickets: SupportTicket[] }>('/support/tickets'),
+
+  create: (data: { subject: string; message: string; category?: string; priority?: string }, files: File[] = []) =>
+    api.post<{ ticket: SupportTicket }>('/support/tickets', supportForm(data, files), {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    }),
+
+  get: (id: string) => api.get<{ ticket: SupportTicket }>(`/support/tickets/${id}`),
+
+  reply: (id: string, message: string, files: File[] = []) =>
+    api.post<{ message: SupportMessage; ticket: SupportTicket }>(
+      `/support/tickets/${id}/reply`,
+      supportForm({ message }, files),
+      { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 }
+    ),
+
+  close: (id: string) => api.post<{ ticket: SupportTicket }>(`/support/tickets/${id}/close`),
+
+  downloadAttachment: (id: string) =>
+    api.get<Blob>(`/support/attachments/${id}`, { responseType: 'blob' }),
+
+  agent: {
+    list: (params?: { status?: string; search?: string }) =>
+      api.get<{ tickets: SupportTicket[] }>('/support/agent/tickets', { params }),
+
+    get: (id: string) => api.get<{ ticket: SupportTicket }>(`/support/agent/tickets/${id}`),
+
+    reply: (id: string, message: string, options?: { internal?: boolean; files?: File[] }) =>
+      api.post<{ message: SupportMessage; ticket: SupportTicket }>(
+        `/support/agent/tickets/${id}/reply`,
+        supportForm({ message, internal: options?.internal ?? false }, options?.files ?? []),
+        { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 }
+      ),
+
+    update: (id: string, data: { status?: SupportStatus; priority?: SupportPriority; assigned_to?: string | null }) =>
+      api.put<{ ticket: SupportTicket }>(`/support/agent/tickets/${id}`, data),
+  },
 }
