@@ -36,6 +36,7 @@ export function BankPicker({ banks, loading, selectedCode, onSelect, placeholder
     const q = query.trim().toLowerCase()
     if (!q) return banks
     return banks.filter((b) =>
+      (bankLogos[b.code]?.label ?? b.name).toLowerCase().includes(q) ||
       b.name.toLowerCase().includes(q) ||
       b.code.includes(q)
     )
@@ -105,7 +106,10 @@ export function BankPicker({ banks, loading, selectedCode, onSelect, placeholder
             />
           </div>
           <div className="max-h-60 overflow-y-auto">
-            {filtered.length === 0 && (
+            {loading && (
+              <p className="px-4 py-3 text-sm text-muted">Loading banks…</p>
+            )}
+            {!loading && filtered.length === 0 && (
               <p className="px-4 py-3 text-sm text-muted">No banks found</p>
             )}
             {filtered.map((b) => {

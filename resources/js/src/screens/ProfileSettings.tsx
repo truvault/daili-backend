@@ -716,7 +716,7 @@ function LinkedBankAccountScreen() {
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [banks, setBanks] = useState<Bank[]>([])
-  const [banksLoading, setBanksLoading] = useState(false)
+  const [banksLoading, setBanksLoading] = useState(true)
   const [selectedBankCode, setSelectedBankCode] = useState<string | null>(null)
   const [newAccount, setNewAccount] = useState('')
   const [verified, setVerified] = useState<ResolvedAccount | null>(null)
@@ -729,7 +729,7 @@ function LinkedBankAccountScreen() {
 
   useEffect(() => {
     loadAccounts()
-    walletApi.banks().then(({ data }) => setBanks(data.banks || [])).catch(() => {}).finally(() => setBanksLoading(false))
+    walletApi.banks().then(({ data }) => setBanks(data.banks || [])).catch(() => toast.error('Could not load banks')).finally(() => setBanksLoading(false))
   }, [])
 
   const loadAccounts = async () => {
